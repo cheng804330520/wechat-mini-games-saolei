@@ -59,7 +59,9 @@ export class MaomaoCanvasApp {
   private nextBlinkTs = 0
   private blinkEndTs = 0
   private heroActUntil = 0
-  private cellActUntil = new Map<string, number>()
+  private justRevealedKey = ''
+  private justRevealedStart = 0
+  private bgmStarted = false
 
   // Board layout & pointer gesture
   private boardRect = { x: 0, y: 0, size: 0, cellSize: 0, gap: 5 }
@@ -80,10 +82,11 @@ export class MaomaoCanvasApp {
   constructor(platform: PlatformAdapter) {
     this.p = platform
     this.player = new PlayerState(platform)
-    this.scheduleNextBlink(performance.now())
+    this.now = Date.now()
+    this.scheduleNextBlink(this.now)
     this.bindInput()
     this.assets.preloadAll(platform)
-    this.loop(performance.now())
+    this.loop()
   }
 
   private scheduleNextBlink(now: number) {
@@ -132,6 +135,10 @@ export class MaomaoCanvasApp {
   }
 
   private handleDown(pt: PointerEventData) {
+    if (!this.bgmStarted) {
+      this.bgmStarted = true
+      this.p.playBgm(this.scene === 'home' ? 'bgm_home' : 'bgm_play')
+    }
     // Check board first when in game without modal
     const cell = this.pointToCell(pt)
     if (cell) {
@@ -203,14 +210,7 @@ export class MaomaoCanvasApp {
   private applyCellX(r: number, c: number, targetX: boolean, recordSnap: boolean) {
     if (!this.engine) return
     const res = this.engine.setCellX(r, c, targetX, recordSnap)
-    if (res.type === 'blocked_last_cell') {
-      this.p.vibrate('medium')
-      this.shakeCell = `${r},${c}`
-      this.shakeType = 'warn'
-      this.shakeUntil = this.now + 340
-      const col = REGION_COLORS[(res.regionId ?? 0) % REGION_COLORS.length].main
-      this.showToast(res.message || '不应全部排除', col)
-    } else if (res.type === 'marked_x' || res.type === 'erased_x') {
+    if (res.type === 'marked_x' || res.type === 'erased_x') {
       this.p.vibrate('light')
       this.p.playSfx('sfx_x')
     }
@@ -224,7 +224,8 @@ export class MaomaoCanvasApp {
       const skin = PET_SKINS.find((s) => s.id === this.player.data.equippedPet)
       this.p.playSfx(skin?.sfx || 'sfx_pet_cat')
       const key = `${r},${c}`
-      this.cellActUntil.set(key, this.now + 900)
+      this.justRevealedKey = key
+      this.justRevealedStart = this.now
       if (this.hintCell && this.hintCell[0] === r && this.hintCell[1] === c) this.hintCell = null
       const cx = this.boardRect.x + (c + 0.5) * (this.boardRect.size / this.level.size)
       const cy = this.boardRect.y + (r + 0.5) * (this.boardRect.size / this.level.size)
@@ -270,20 +271,35 @@ export class MaomaoCanvasApp {
     this.claimed10x = false
     this.modal = ''
     this.scene = 'game'
+    this.justRevealedKey = ''
+    this.justRevealedStart = 0
+    this.p.playBgm('bgm_play')
     this.p.playSfx('sfx_deal')
   }
 
-  private loop(ts: number) {
+  private loop() {
+    const ts = Date.now()
     this.now = ts
-    if (this.scene === 'game' && !this.modal && this.winGlowStart === 0) {
-      this.elapsedSec = Math.floor((ts - this.levelStartTs) / 1000)
+    try {
+      if (this.scene === 'game' && !this.modal && this.winGlowStart === 0) {
+        this.elapsedSec = Math.floor((ts - this.levelStartTs) / 1000)
+      }
+      if (ts >= this.nextBlinkTs) {
+        this.blinkEndTs = ts + 145
+        this.scheduleNextBlink(ts)
+      }
+      this.render()
+    } catch (err) {
+      const ctx = this.p.ctx
+      ctx.fillStyle = '#B91C1C'
+      ctx.fillRect(0, 0, this.p.width, this.p.height)
+      ctx.fillStyle = '#FFFFFF'
+      ctx.font = '13px sans-serif'
+      ctx.textAlign = 'left'
+      ctx.fillText('RENDER ERROR: ' + String((err as any)?.message || err), 14, this.p.safeTop + 40)
+      return
     }
-    if (ts >= this.nextBlinkTs) {
-      this.blinkEndTs = ts + 145
-      this.scheduleNextBlink(ts)
-    }
-    this.render()
-    this.p.requestFrame((nextTs) => this.loop(nextTs))
+    this.p.requestFrame(() => this.loop())
   }
 
   private addHit(id: string, x: number, y: number, w: number, h: number, onTap: () => void) {
@@ -381,26 +397,49 @@ export class MaomaoCanvasApp {
       if (pt.life >= pt.maxLife) this.particles.splice(i, 1)
     }
 
-    // Top dark toast
+    // Top dark toast (max-width 86vw, auto-wrap, positioned cleanly below sub-status bar)
     if (this.toastText && this.now < this.toastUntil) {
       ctx.save()
-      ctx.font = '600 13px sans-serif'
-      const tw = Math.min(W - 36, ctx.measureText(this.toastText).width + (this.toastColor ? 48 : 32))
+      ctx.font = '600 12px sans-serif'
+      const maxW = Math.floor(W * 0.86)
+      const padX = 16
+      const textMaxW = maxW - padX * 2 - (this.toastColor ? 16 : 0)
+      const lines: string[] = []
+      let curLine = ''
+      for (const ch of this.toastText) {
+        if (ctx.measureText(curLine + ch).width > textMaxW && curLine.length > 0) {
+          lines.push(curLine)
+          curLine = ch
+        } else {
+          curLine += ch
+        }
+      }
+      if (curLine) lines.push(curLine)
+      const showLines = lines.slice(0, 2)
+      const longest = Math.max(...showLines.map((l) => ctx.measureText(l).width))
+      const tw = Math.min(maxW, Math.max(120, longest + padX * 2 + (this.toastColor ? 16 : 0)))
+      const th = showLines.length > 1 ? 46 : 32
       const tx = (W - tw) / 2
-      const ty = this.p.safeTop + 50
-      this.roundRect(tx, ty, tw, 34, 17)
+      const ty = this.p.safeTop + (this.scene === 'game' ? 68 : 44)
+      this.roundRect(tx, ty, tw, th, 16)
       ctx.fillStyle = 'rgba(28, 38, 34, 0.92)'
       ctx.fill()
       if (this.toastColor) {
         ctx.fillStyle = this.toastColor
         ctx.beginPath()
-        ctx.arc(tx + 18, ty + 17, 6, 0, Math.PI * 2)
+        ctx.arc(tx + 16, ty + th / 2, 5, 0, Math.PI * 2)
         ctx.fill()
       }
       ctx.fillStyle = '#FFFFFF'
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
-      ctx.fillText(this.toastText, W / 2 + (this.toastColor ? 8 : 0), ty + 17)
+      const textCx = W / 2 + (this.toastColor ? 6 : 0)
+      if (showLines.length === 1) {
+        ctx.fillText(showLines[0], textCx, ty + th / 2)
+      } else {
+        ctx.fillText(showLines[0], textCx, ty + 15)
+        ctx.fillText(showLines[1], textCx, ty + 32)
+      }
       ctx.restore()
     }
 
@@ -664,16 +703,6 @@ export class MaomaoCanvasApp {
         ctx.fillStyle = 'rgba(255,255,255,0.46)'
         ctx.fill()
 
-        // Cross row/col highlight
-        if (this.hoverCell && (this.hoverCell[0] === r || this.hoverCell[1] === c)) {
-          this.roundRect(-cellSize / 2 + 1, -cellSize / 2 + 1, cellSize - 2, cellSize - 6, 9)
-          ctx.fillStyle = 'rgba(255,255,255,0.18)'
-          ctx.fill()
-          ctx.strokeStyle = 'rgba(255,255,255,0.75)'
-          ctx.lineWidth = 2
-          ctx.stroke()
-        }
-
         // Tutorial / Hint highlights
         const isTutHl = tutStep?.highlightCells.some(([tr, tc]) => tr === r && tc === c)
         const isTutDash = tutStep?.dashedCells?.some(([tr, tc]) => tr === r && tc === c)
@@ -692,24 +721,37 @@ export class MaomaoCanvasApp {
           ctx.setLineDash([])
         }
 
-        // Cell state: 1 = X, 2 = Revealed Pet
+        // Cell state: 1 = X (dimmed ~0.76 brightness), 2 = Revealed Pet
         const st = this.engine.board[r][c]
         if (st === 1) {
-          ctx.fillStyle = 'rgba(34, 48, 60, 0.56)'
+          this.roundRect(-cellSize / 2, -cellSize / 2, cellSize, cellSize, 10)
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.24)'
+          ctx.fill()
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.85)'
           ctx.font = `800 ${Math.round(cellSize * 0.48)}px sans-serif`
           ctx.textAlign = 'center'
           ctx.textBaseline = 'middle'
           ctx.fillText('×', 0, -1)
         } else if (st === 2) {
           const isWinGlow = this.winGlowStart > 0
-          const isAct = isWinGlow || (this.cellActUntil.get(key) || 0) > this.now
+          const isJust = this.justRevealedKey === key && this.now - this.justRevealedStart < 900
           if (isWinGlow) {
             ctx.strokeStyle = '#FFF7C2'
             ctx.lineWidth = 3
             this.roundRect(-cellSize / 2 + 1, -cellSize / 2 + 1, cellSize - 2, cellSize - 6, 9)
             ctx.stroke()
           }
-          this.drawPet(this.player.data.equippedPet, 0, -2, cellSize * 0.84, isAct, false)
+          let petScale = 1
+          if (isJust) {
+            const t = Math.min(1, (this.now - this.justRevealedStart) / 360)
+            petScale = 1.72 - 0.72 * (1 - Math.pow(1 - t, 3))
+          }
+          const owned = this.player.data.ownedPets
+          const cellPetId =
+            this.player.data.mixPets && owned.length >= 2
+              ? owned[(reg + this.level.seed) % owned.length]
+              : this.player.data.equippedPet
+          this.drawPet(cellPetId, 0, -2, cellSize * 0.84 * petScale, isJust || isWinGlow, false)
         }
 
         // Tutorial bouncing finger
@@ -815,10 +857,10 @@ export class MaomaoCanvasApp {
       // Theme color dots
       BG_THEMES.forEach((t, i) => {
         const dx = cx + 38 + i * 52
-        const dy = cy + 324
+        const dy = cy + 318
         ctx.fillStyle = t.color
         ctx.beginPath()
-        ctx.arc(dx, dy, 18, 0, Math.PI * 2)
+        ctx.arc(dx, dy, 17, 0, Math.PI * 2)
         ctx.fill()
         ctx.strokeStyle = this.player.data.bgTheme === t.id ? '#62DF35' : '#D9E4DF'
         ctx.lineWidth = 3
@@ -827,6 +869,21 @@ export class MaomaoCanvasApp {
           this.player.data.bgTheme = t.id
           this.player.save()
         })
+      })
+      // Mix-and-match pets toggle
+      const canMix = this.player.data.ownedPets.length >= 2
+      const mixOn = canMix && this.player.data.mixPets
+      const mixLabel = canMix
+        ? `🎲 百变混搭出场：${mixOn ? '已开启' : '未开启'}`
+        : '🎲 百变混搭出场（解锁2只宠开启）'
+      this.drawPill(cx + 24, cy + 362, cw - 48, 40, mixLabel, mixOn ? '#62DF35' : '#F2F6F4', mixOn ? '#FFFFFF' : '#5C7066')
+      this.addHit('toggle_mix_pets', cx + 24, cy + 362, cw - 48, 40, () => {
+        if (!canMix) {
+          this.showToast('再解锁 1 只萌宠即可开启百变混搭哦~')
+          return
+        }
+        this.player.data.mixPets = !this.player.data.mixPets
+        this.player.save()
       })
     } else if (this.modal === 'win') {
       this.drawPet(this.player.data.equippedPet, W / 2, cy + 72, 96, true, false)

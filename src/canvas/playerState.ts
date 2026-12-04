@@ -15,6 +15,7 @@ export interface PlayerData {
   hints: number
   equippedPet: string
   ownedPets: string[]
+  mixPets: boolean
   bgTheme: string
   bgPattern: string
   colorblind: boolean
@@ -33,6 +34,7 @@ const DEFAULT_DATA: PlayerData = {
   hints: 2,
   equippedPet: 'cat',
   ownedPets: ['cat'],
+  mixPets: false,
   bgTheme: 'mint',
   bgPattern: 'dots',
   colorblind: false,

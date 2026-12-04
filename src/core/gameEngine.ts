@@ -52,34 +52,13 @@ export class GameEngine {
     return this.getFoundCount() === this.level.size
   }
 
-  // Fool-proof check: block marking X on the last remaining cell of a region that has no pet yet
-  private isLastCellOfUnfoundRegion(r: number, c: number): boolean {
-    const reg = this.level.regions[r][c]
-    let uncrossed = 0
-    for (let i = 0; i < this.level.size; i++) {
-      for (let j = 0; j < this.level.size; j++) {
-        if (this.level.regions[i][j] !== reg) continue
-        if (this.board[i][j] === 2) return false // region already found pet
-        if (this.board[i][j] === 0) uncrossed++
-      }
-    }
-    return uncrossed <= 1
-  }
-
-  // Single tap or drag paint: ONLY toggles Empty <-> Manual X, never auto-marks other cells
+  // Single tap or drag paint: ONLY toggles Empty <-> Manual X, never blocks or spoils solution
   public setCellX(r: number, c: number, targetX: boolean, recordSnapshot = true): CellActionResult {
     const cur = this.board[r][c]
     if (cur === 2) return { type: 'noop' }
 
     if (targetX) {
       if (cur === 1) return { type: 'noop' }
-      if (this.isLastCellOfUnfoundRegion(r, c)) {
-        return {
-          type: 'blocked_last_cell',
-          regionId: this.level.regions[r][c],
-          message: '还有1只宠物没找到，不应全部排除（双击可翻开）'
-        }
-      }
       if (recordSnapshot) this.pushSnapshot()
       this.board[r][c] = 1
       return { type: 'marked_x' }
