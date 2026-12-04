@@ -107,7 +107,7 @@
               :class="{ equipped: store.equippedPet === pet.id }"
               @tap="selectPet(pet.id, pet.price)"
             >
-              <image class="skin-thumb" :src="`/static/pets/${pet.id}_idle.png`" mode="aspectFit" />
+              <image class="skin-thumb" :src="staticAsset(`pets/${pet.id}_idle.png`)" mode="aspectFit" />
               <text class="skin-name">{{ pet.name }}</text>
               <text class="skin-tag">
                 {{ store.equippedPet === pet.id ? '使用中' : store.ownedPets.includes(pet.id) ? '已拥有' : `🪙 ${pet.price}` }}
@@ -226,6 +226,7 @@ import { usePlayerStore } from '@/stores/playerStore'
 import { BG_PATTERNS, BG_THEMES, MAX_ENERGY, ONLINE_REWARDS, PET_SKINS } from '@/core/config'
 import { getCapsuleLayout, showRewardedAd, vibrate } from '@/platform/platformSdk'
 import { audioManager } from '@/core/audioManager'
+import { staticAsset } from '@/core/assetPath'
 import PetAvatar from '@/components/PetAvatar.vue'
 
 const store = usePlayerStore()

@@ -11,19 +11,19 @@
     <image
       class="pet-layer"
       :class="{ visible: activeFrame === 'idle' }"
-      :src="`/static/pets/${petId}_idle.png`"
+      :src="staticAsset(`pets/${petId}_idle.png`)"
       mode="aspectFit"
     />
     <image
       class="pet-layer"
       :class="{ visible: activeFrame === 'blink' }"
-      :src="`/static/pets/${petId}_blink.png`"
+      :src="staticAsset(`pets/${petId}_blink.png`)"
       mode="aspectFit"
     />
     <image
       class="pet-layer"
       :class="{ visible: activeFrame === 'act' }"
-      :src="`/static/pets/${petId}_act.png`"
+      :src="staticAsset(`pets/${petId}_act.png`)"
       mode="aspectFit"
     />
     <!-- Pure CSS sparkle/heart particles on interact -->
@@ -35,6 +35,7 @@
 
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { staticAsset } from '@/core/assetPath'
 
 const props = withDefaults(
   defineProps<{

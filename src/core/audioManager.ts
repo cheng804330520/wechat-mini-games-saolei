@@ -1,4 +1,5 @@
 import { initAudioSession } from '@/platform/platformSdk'
+import { staticAsset } from './assetPath'
 
 class AudioManager {
   private bgmCtx: UniApp.InnerAudioContext | null = null
@@ -19,7 +20,7 @@ class AudioManager {
     this.stopBgm()
     try {
       const ctx = uni.createInnerAudioContext()
-      ctx.src = `/static/audio/${name}.mp3`
+      ctx.src = staticAsset(`audio/${name}.mp3`)
       ctx.loop = true
       ctx.volume = 0.35
       ctx.onError(() => {})
@@ -48,7 +49,7 @@ class AudioManager {
     if (!this.sfxEnabled) return
     try {
       const ctx = uni.createInnerAudioContext()
-      ctx.src = `/static/audio/${name}.mp3`
+      ctx.src = staticAsset(`audio/${name}.mp3`)
       ctx.volume = 0.8
       ctx.onEnded(() => ctx.destroy())
       ctx.onError(() => ctx.destroy())
