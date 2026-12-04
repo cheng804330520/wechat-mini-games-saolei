@@ -4,10 +4,10 @@
       id="game-board-grid"
       class="board-grid"
       :style="gridStyle"
-      @touchstart.stop.prevent="onTouchStart"
+      @touchstart="onTouchStart"
       @touchmove.stop.prevent="onTouchMove"
-      @touchend.stop.prevent="onTouchEnd"
-      @touchcancel.stop.prevent="onTouchEnd"
+      @touchend="onTouchEnd"
+      @touchcancel="onTouchEnd"
       @mouseleave="onBoardMouseLeave"
     >
       <view
@@ -32,9 +32,9 @@
           borderBottomColor: cell.edge,
           transitionDelay: dealt ? '0ms' : `${(cell.r + cell.c) * 32}ms`
         }"
-        @mousedown.stop.prevent="onCellMouseDown(cell.r, cell.c, $event)"
+        @tap="handleCellTap(cell.r, cell.c)"
+        @mousedown="onCellMouseDown(cell.r, cell.c, $event)"
         @mouseenter="onCellMouseEnter(cell.r, cell.c)"
-        @mouseup.stop.prevent="onCellMouseUp"
       >
         <!-- Top glossy jelly arc -->
         <view class="jelly-gloss" />
@@ -104,7 +104,7 @@ let startCell: [number, number] | null = null
 let lastDragCellKey = ''
 let lastTapCellKey = ''
 let lastTapTs = 0
-let lastTouchTs = 0 // Guard: ignore simulated mouse events within 500ms of touch
+let suppressTapUntil = 0 // Only suppress the trailing click right after a real multi-cell drag
 
 const winGlowSet = computed(() => new Set(props.winGlowKeys))
 
@@ -182,7 +182,23 @@ function pointToCell(clientX: number, clientY: number): [number, number] | null 
   return [r, c]
 }
 
-function startInteractionAt(r: number, c: number) {
+// Native tap/click handler: single tap toggles X, fast double tap (<=280ms) reveals pet
+function handleCellTap(r: number, c: number) {
+  if (Date.now() < suppressTapUntil) return
+  const key = `${r},${c}`
+  const now = Date.now()
+  if (key === lastTapCellKey && now - lastTapTs <= DOUBLE_TAP_MS) {
+    lastTapCellKey = ''
+    lastTapTs = 0
+    emit('doubleTap', r, c)
+  } else {
+    lastTapCellKey = key
+    lastTapTs = now
+    emit('singleTap', r, c)
+  }
+}
+
+function startDragTrack(r: number, c: number) {
   activeRow.value = r
   activeCol.value = c
   isDragging = true
@@ -191,7 +207,7 @@ function startInteractionAt(r: number, c: number) {
   lastDragCellKey = `${r},${c}`
 }
 
-function moveInteractionTo(r: number, c: number) {
+function moveDragTrack(r: number, c: number) {
   if (!isDragging) return
   activeRow.value = r
   activeCol.value = c
@@ -206,96 +222,56 @@ function moveInteractionTo(r: number, c: number) {
   }
 }
 
-function endInteraction() {
+function endDragTrack() {
   activeRow.value = -1
   activeCol.value = -1
   if (!isDragging) return
   isDragging = false
-
   if (dragMoved) {
+    suppressTapUntil = Date.now() + 200
     emit('dragEnd')
-    startCell = null
-    return
-  }
-
-  if (startCell) {
-    const [r, c] = startCell
-    const key = `${r},${c}`
-    const now = Date.now()
-    if (key === lastTapCellKey && now - lastTapTs <= DOUBLE_TAP_MS) {
-      lastTapCellKey = ''
-      lastTapTs = 0
-      emit('doubleTap', r, c)
-    } else {
-      lastTapCellKey = key
-      lastTapTs = now
-      emit('singleTap', r, c)
-    }
   }
   startCell = null
 }
 
 function onTouchStart(e: any) {
-  lastTouchTs = Date.now()
   const touch = e.touches?.[0]
   if (!touch) return
   if (!boardRect || boardRect.width <= 0) {
     measureBoard()
-    const query = uni.createSelectorQuery().in(instance?.proxy)
-    query
-      .select('#game-board-grid')
-      .boundingClientRect((rect: any) => {
-        if (rect && rect.width > 0) {
-          boardRect = { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
-          const cell = pointToCell(touch.clientX, touch.clientY)
-          if (cell) startInteractionAt(cell[0], cell[1])
-        }
-      })
-      .exec()
     return
   }
   const cell = pointToCell(touch.clientX, touch.clientY)
-  if (cell) startInteractionAt(cell[0], cell[1])
+  if (cell) startDragTrack(cell[0], cell[1])
 }
 
 function onTouchMove(e: any) {
-  lastTouchTs = Date.now()
   if (!isDragging) return
   const touch = e.touches?.[0]
   if (!touch) return
   const cell = pointToCell(touch.clientX, touch.clientY)
-  if (cell) moveInteractionTo(cell[0], cell[1])
+  if (cell) moveDragTrack(cell[0], cell[1])
 }
 
 function onTouchEnd() {
-  lastTouchTs = Date.now()
-  endInteraction()
+  endDragTrack()
 }
 
-// Direct per-cell mouse handlers (zero dependency on boardRect on desktop H5)
 function onCellMouseDown(r: number, c: number, e?: MouseEvent) {
-  if (Date.now() - lastTouchTs < 500) return
   if (e && e.button !== 0) return
-  startInteractionAt(r, c)
+  startDragTrack(r, c)
 }
 
 function onCellMouseEnter(r: number, c: number) {
-  if (Date.now() - lastTouchTs < 500) return
   if (isDragging) {
-    moveInteractionTo(r, c)
+    moveDragTrack(r, c)
   } else {
     activeRow.value = r
     activeCol.value = c
   }
 }
 
-function onCellMouseUp() {
-  if (Date.now() - lastTouchTs < 500) return
-  endInteraction()
-}
-
 function onBoardMouseLeave() {
-  if (Date.now() - lastTouchTs < 500) return
   if (!isDragging) {
     activeRow.value = -1
     activeCol.value = -1
@@ -303,8 +279,7 @@ function onBoardMouseLeave() {
 }
 
 function onGlobalMouseUp() {
-  if (Date.now() - lastTouchTs < 500) return
-  if (isDragging) endInteraction()
+  if (isDragging) endDragTrack()
 }
 
 function playDealAnimation() {

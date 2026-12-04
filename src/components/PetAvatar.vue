@@ -9,8 +9,8 @@
     @tap="onTap"
   >
     <image
-      class="pet-layer"
-      :class="{ visible: activeFrame === 'idle' }"
+      class="pet-layer pet-idle"
+      :class="{ hidden: activeFrame !== 'idle' }"
       :src="staticAsset(`pets/pet_${petId}.png`)"
       mode="aspectFit"
     />
@@ -142,6 +142,7 @@ onBeforeUnmount(() => {
 <style lang="scss" scoped>
 .pet-avatar {
   position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -150,12 +151,21 @@ onBeforeUnmount(() => {
 
 .pet-layer {
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: 0;
   width: 100%;
   height: 100%;
   opacity: 0;
   transition: opacity 160ms ease;
   pointer-events: none;
+
+  &.pet-idle {
+    opacity: 1;
+  }
+
+  &.pet-idle.hidden {
+    opacity: 0;
+  }
 
   &.visible {
     opacity: 1;
