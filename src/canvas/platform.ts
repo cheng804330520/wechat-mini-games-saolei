@@ -1,4 +1,5 @@
 // Unified Platform Adapter for H5 (DOM Canvas) and WeChat Mini Game (wx.createCanvas)
+import { WebAudioEngine } from './webAudio'
 
 export interface PointerEventData {
   x: number // Logical coordinates (0..width)
@@ -109,6 +110,8 @@ export function createH5Platform(): PlatformAdapter {
     upCbs.forEach((cb) => cb(pt))
   })
 
+  const audio = new WebAudioEngine()
+
   return {
     isWechat: false,
     width,
@@ -141,29 +144,10 @@ export function createH5Platform(): PlatformAdapter {
       }
     },
     playBgm(name: 'bgm_home' | 'bgm_play') {
-      try {
-        if ((window as any).__maomaoBgmName === name) return
-        if ((window as any).__maomaoBgm) {
-          ;(window as any).__maomaoBgm.pause()
-        }
-        const a = new Audio(`./audio/${name}.mp3`)
-        a.loop = true
-        a.volume = 0.28
-        a.play().catch(() => {})
-        ;(window as any).__maomaoBgm = a
-        ;(window as any).__maomaoBgmName = name
-      } catch {
-        // ignore
-      }
+      audio.playBgm(name)
     },
     playSfx(name: string) {
-      try {
-        const a = new Audio(`./audio/${name}.mp3`)
-        a.volume = 0.7
-        a.play().catch(() => {})
-      } catch {
-        // ignore
-      }
+      audio.playSfx(name)
     },
     vibrate() {
       // no-op on desktop H5
@@ -283,25 +267,28 @@ export function createWechatPlatform(): PlatformAdapter {
           bgmAudio.destroy()
         }
         bgmAudio = wxAny.createInnerAudioContext()
-        bgmAudio.src = `static/audio/${name}.mp3`
+        bgmAudio.src = `static/audio/${name}.wav`
         bgmAudio.loop = true
-        bgmAudio.volume = 0.32
-        bgmAudio.onError(() => {})
+        bgmAudio.volume = 0.38
+        bgmAudio.onError((err: any) => console.error('[WX BGM ERROR]', name, err))
         bgmAudio.play()
         currentBgm = name
-      } catch {
-        // ignore
+      } catch (e) {
+        console.error('[WX BGM EXCEPTION]', e)
       }
     },
     playSfx(name: string) {
       try {
         const ctxAudio = wxAny.createInnerAudioContext()
-        ctxAudio.src = `static/audio/${name}.mp3`
+        ctxAudio.src = `static/audio/${name}.wav`
         ctxAudio.onEnded(() => ctxAudio.destroy())
-        ctxAudio.onError(() => ctxAudio.destroy())
+        ctxAudio.onError((err: any) => {
+          console.error('[WX SFX ERROR]', name, err)
+          ctxAudio.destroy()
+        })
         ctxAudio.play()
-      } catch {
-        // ignore
+      } catch (e) {
+        console.error('[WX SFX EXCEPTION]', e)
       }
     },
     vibrate(type = 'light') {
