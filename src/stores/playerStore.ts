@@ -64,6 +64,10 @@ export const usePlayerStore = defineStore('player', {
     const merged = { ...DEFAULT_STATE, ...saved }
     merged.equippedPet = migratePetId(merged.equippedPet)
     merged.ownedPets = [...new Set((merged.ownedPets || ['cat']).map(migratePetId))]
+    // Upgrade legacy fresh saves (20 coins, 0 cleared) to new 50-coin starter balance
+    if (merged.clearedCount === 0 && merged.ownedPets.length <= 1 && merged.coins < 50) {
+      merged.coins = 50
+    }
     return {
       ...merged,
       sessionStartTs: Date.now()

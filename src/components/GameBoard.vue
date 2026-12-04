@@ -8,10 +8,7 @@
       @touchmove.stop.prevent="onTouchMove"
       @touchend.stop.prevent="onTouchEnd"
       @touchcancel.stop.prevent="onTouchEnd"
-      @mousedown.stop.prevent="onMouseDown"
-      @mousemove.stop.prevent="onMouseMove"
-      @mouseup.stop.prevent="onMouseUp"
-      @mouseleave.stop.prevent="onMouseUp"
+      @mouseleave="onBoardMouseLeave"
     >
       <view
         v-for="cell in flatCells"
@@ -35,6 +32,9 @@
           borderBottomColor: cell.edge,
           transitionDelay: dealt ? '0ms' : `${(cell.r + cell.c) * 32}ms`
         }"
+        @mousedown.stop.prevent="onCellMouseDown(cell.r, cell.c, $event)"
+        @mouseenter="onCellMouseEnter(cell.r, cell.c)"
+        @mouseup.stop.prevent="onCellMouseUp"
       >
         <!-- Top glossy jelly arc -->
         <view class="jelly-gloss" />
@@ -60,7 +60,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, getCurrentInstance, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, getCurrentInstance, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { DOUBLE_TAP_MS, REGION_COLORS } from '@/core/config'
 import type { CellState, LevelData, TutorialStep } from '@/core/types'
 import PetAvatar from './PetAvatar.vue'
@@ -182,12 +182,7 @@ function pointToCell(clientX: number, clientY: number): [number, number] | null 
   return [r, c]
 }
 
-function handlePointerDown(clientX: number, clientY: number) {
-  if (!boardRect) measureBoard()
-  const cell = pointToCell(clientX, clientY)
-  if (!cell) return
-
-  const [r, c] = cell
+function startInteractionAt(r: number, c: number) {
   activeRow.value = r
   activeCol.value = c
   isDragging = true
@@ -196,12 +191,8 @@ function handlePointerDown(clientX: number, clientY: number) {
   lastDragCellKey = `${r},${c}`
 }
 
-function handlePointerMove(clientX: number, clientY: number) {
+function moveInteractionTo(r: number, c: number) {
   if (!isDragging) return
-  const cell = pointToCell(clientX, clientY)
-  if (!cell) return
-
-  const [r, c] = cell
   activeRow.value = r
   activeCol.value = c
   const key = `${r},${c}`
@@ -215,7 +206,7 @@ function handlePointerMove(clientX: number, clientY: number) {
   }
 }
 
-function handlePointerUp() {
+function endInteraction() {
   activeRow.value = -1
   activeCol.value = -1
   if (!isDragging) return
@@ -248,36 +239,72 @@ function onTouchStart(e: any) {
   lastTouchTs = Date.now()
   const touch = e.touches?.[0]
   if (!touch) return
-  handlePointerDown(touch.clientX, touch.clientY)
+  if (!boardRect || boardRect.width <= 0) {
+    measureBoard()
+    const query = uni.createSelectorQuery().in(instance?.proxy)
+    query
+      .select('#game-board-grid')
+      .boundingClientRect((rect: any) => {
+        if (rect && rect.width > 0) {
+          boardRect = { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
+          const cell = pointToCell(touch.clientX, touch.clientY)
+          if (cell) startInteractionAt(cell[0], cell[1])
+        }
+      })
+      .exec()
+    return
+  }
+  const cell = pointToCell(touch.clientX, touch.clientY)
+  if (cell) startInteractionAt(cell[0], cell[1])
 }
 
 function onTouchMove(e: any) {
   lastTouchTs = Date.now()
+  if (!isDragging) return
   const touch = e.touches?.[0]
   if (!touch) return
-  handlePointerMove(touch.clientX, touch.clientY)
+  const cell = pointToCell(touch.clientX, touch.clientY)
+  if (cell) moveInteractionTo(cell[0], cell[1])
 }
 
 function onTouchEnd() {
   lastTouchTs = Date.now()
-  handlePointerUp()
+  endInteraction()
 }
 
-function onMouseDown(e: MouseEvent) {
+// Direct per-cell mouse handlers (zero dependency on boardRect on desktop H5)
+function onCellMouseDown(r: number, c: number, e?: MouseEvent) {
   if (Date.now() - lastTouchTs < 500) return
-  if (e.button !== 0) return
-  measureBoard()
-  handlePointerDown(e.clientX, e.clientY)
+  if (e && e.button !== 0) return
+  startInteractionAt(r, c)
 }
 
-function onMouseMove(e: MouseEvent) {
+function onCellMouseEnter(r: number, c: number) {
   if (Date.now() - lastTouchTs < 500) return
-  handlePointerMove(e.clientX, e.clientY)
+  if (isDragging) {
+    moveInteractionTo(r, c)
+  } else {
+    activeRow.value = r
+    activeCol.value = c
+  }
 }
 
-function onMouseUp() {
+function onCellMouseUp() {
   if (Date.now() - lastTouchTs < 500) return
-  handlePointerUp()
+  endInteraction()
+}
+
+function onBoardMouseLeave() {
+  if (Date.now() - lastTouchTs < 500) return
+  if (!isDragging) {
+    activeRow.value = -1
+    activeCol.value = -1
+  }
+}
+
+function onGlobalMouseUp() {
+  if (Date.now() - lastTouchTs < 500) return
+  if (isDragging) endInteraction()
 }
 
 function playDealAnimation() {
@@ -296,6 +323,15 @@ watch(() => props.level.id, () => {
 
 onMounted(() => {
   playDealAnimation()
+  // #ifdef H5
+  globalThis.addEventListener?.('mouseup', onGlobalMouseUp)
+  // #endif
+})
+
+onBeforeUnmount(() => {
+  // #ifdef H5
+  globalThis.removeEventListener?.('mouseup', onGlobalMouseUp)
+  // #endif
 })
 </script>
 
