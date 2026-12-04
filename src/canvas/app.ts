@@ -397,7 +397,12 @@ export class MaomaoCanvasApp {
       if (pt.life >= pt.maxLife) this.particles.splice(i, 1)
     }
 
-    // Top dark toast (max-width 86vw, auto-wrap, positioned cleanly below sub-status bar)
+    // Active modal
+    if (this.modal) {
+      this.renderModal(W, H)
+    }
+
+    // Topmost dark toast (always above modals & rules bar, never clipped)
     if (this.toastText && this.now < this.toastUntil) {
       ctx.save()
       ctx.font = '600 12px sans-serif'
@@ -420,9 +425,9 @@ export class MaomaoCanvasApp {
       const tw = Math.min(maxW, Math.max(120, longest + padX * 2 + (this.toastColor ? 16 : 0)))
       const th = showLines.length > 1 ? 46 : 32
       const tx = (W - tw) / 2
-      const ty = this.p.safeTop + (this.scene === 'game' ? 68 : 44)
+      const ty = Math.max(8, this.p.safeTop - 4)
       this.roundRect(tx, ty, tw, th, 16)
-      ctx.fillStyle = 'rgba(28, 38, 34, 0.92)'
+      ctx.fillStyle = 'rgba(28, 38, 34, 0.94)'
       ctx.fill()
       if (this.toastColor) {
         ctx.fillStyle = this.toastColor
@@ -441,11 +446,6 @@ export class MaomaoCanvasApp {
         ctx.fillText(showLines[1], textCx, ty + 32)
       }
       ctx.restore()
-    }
-
-    // Active modal
-    if (this.modal) {
-      this.renderModal(W, H)
     }
   }
 
@@ -612,25 +612,70 @@ export class MaomaoCanvasApp {
     this.drawPill(W / 2 - 118, subY, 120, 24, `🐾 已找到 ${this.engine.getFoundCount()} / ${this.level.size}`, 'rgba(255,255,255,0.8)', '#466153')
     this.drawPill(W / 2 + 10, subY, 84, 24, `⏱ ${m}:${s}`, 'rgba(255,255,255,0.8)', '#466153')
 
-    // 3-slot mini rules bar
-    const ruleY = subY + 32
-    const rW = (W - 36) / 3
-    const rules = ['🎨 一种颜色一只宠', '📏 每行每列仅一只', '🚫 周围8格不碰触']
-    rules.forEach((txt, i) => {
-      const rx = 12 + i * (rW + 6)
-      this.roundRect(rx, ruleY, rW, 24, 12)
-      ctx.fillStyle = 'rgba(255,255,255,0.88)'
+    // 3x3 Visual Mini Rules Bar (#miniRuleBar style)
+    const ruleY = subY + 30
+    const cardW = (W - 36) / 3
+    const cardH = 44
+    const ruleSpecs = [
+      { label: '每色块1只', mode: 'region' },
+      { label: '每行每列1只', mode: 'line' },
+      { label: '周围8格不碰', mode: 'adj' }
+    ]
+    ruleSpecs.forEach((spec, idx) => {
+      const rx = 12 + idx * (cardW + 6)
+      this.roundRect(rx, ruleY, cardW, cardH, 10)
+      ctx.fillStyle = 'rgba(255,255,255,0.92)'
       ctx.fill()
+
+      const gx = rx + 6
+      const gy = ruleY + 5
+      const cs = 10
+      const gp = 1.5
+      for (let rr = 0; rr < 3; rr++) {
+        for (let cc = 0; cc < 3; cc++) {
+          const cx = gx + cc * (cs + gp)
+          const cy = gy + rr * (cs + gp)
+          let fill = '#E2ECE7'
+          let isPet = false
+          let isX = false
+          if (spec.mode === 'region') {
+            fill = rr === 0 || (rr === 1 && cc === 0) ? '#62DF35' : '#FFD426'
+            if (rr === 0 && cc === 0) isPet = true
+            else if (rr === 0 || (rr === 1 && cc === 0)) isX = true
+          } else if (spec.mode === 'line') {
+            fill = rr === 1 || cc === 1 ? '#38BDF8' : '#E8F4FD'
+            if (rr === 1 && cc === 1) isPet = true
+            else if (rr === 1 || cc === 1) isX = true
+          } else {
+            fill = rr === 1 && cc === 1 ? '#FF8A2B' : '#FFE4CC'
+            if (rr === 1 && cc === 1) isPet = true
+            else isX = true
+          }
+          ctx.fillStyle = fill
+          ctx.fillRect(cx, cy, cs, cs)
+          if (isPet) {
+            const pImg = this.assets.getPetImage(this.player.data.equippedPet, 'idle')
+            if (pImg) ctx.drawImage(pImg, cx - 1, cy - 1, cs + 2, cs + 2)
+          } else if (isX) {
+            ctx.fillStyle = 'rgba(34,48,60,0.68)'
+            ctx.font = 'bold 8px sans-serif'
+            ctx.textAlign = 'center'
+            ctx.textBaseline = 'middle'
+            ctx.fillText('×', cx + cs / 2, cy + cs / 2 + 0.5)
+          }
+        }
+      }
+
       ctx.fillStyle = '#3F5C4D'
       ctx.font = '700 10px sans-serif'
-      ctx.textAlign = 'center'
+      ctx.textAlign = 'left'
       ctx.textBaseline = 'middle'
-      ctx.fillText(txt, rx + rW / 2, ruleY + 12)
+      ctx.fillText(spec.label, rx + 43, ruleY + cardH / 2)
     })
 
     // Tutorial bubble
     const tutStep = this.tutorial?.getCurrentStep(this.engine.board) || null
-    let boardTop = ruleY + 36
+    let boardTop = ruleY + cardH + 10
     if (tutStep) {
       const bx = 14
       const bw = W - 28
@@ -800,7 +845,7 @@ export class MaomaoCanvasApp {
     ctx.fillRect(0, 0, W, H)
 
     const cw = Math.min(W - 36, 350)
-    const ch = this.modal === 'skins' ? 430 : 320
+    const ch = this.modal === 'skins' ? 456 : 320
     const cx = (W - cw) / 2
     const cy = (H - ch) / 2
     this.roundRect(cx, cy, cw, ch, 22)
@@ -822,13 +867,30 @@ export class MaomaoCanvasApp {
     if (this.modal === 'skins') {
       ctx.font = '800 18px sans-serif'
       ctx.fillText(`🎨 萌宠皮肤（余额 🪙 ${this.player.data.coins}）`, W / 2, cy + 28)
+
+      // Mix-and-match pets toggle at top of skin shop
+      const canMix = this.player.data.ownedPets.length >= 2
+      const mixOn = canMix && this.player.data.mixPets
+      const mixLabel = canMix
+        ? `🎲 百变混搭出场：${mixOn ? '已开启' : '未开启'}`
+        : '🎲 百变混搭出场（解锁2只宠开启）'
+      this.drawPill(cx + 16, cy + 48, cw - 32, 36, mixLabel, mixOn ? '#62DF35' : '#F2F6F4', mixOn ? '#FFFFFF' : '#5C7066')
+      this.addHit('toggle_mix_pets', cx + 16, cy + 48, cw - 32, 36, () => {
+        if (!canMix) {
+          this.showToast('再解锁 1 只萌宠即可开启百变混搭哦~')
+          return
+        }
+        this.player.data.mixPets = !this.player.data.mixPets
+        this.player.save()
+      })
+
       const cols = 4
       const itemW = (cw - 36) / cols
       PET_SKINS.forEach((skin, idx) => {
         const r = Math.floor(idx / cols)
         const c = idx % cols
         const ix = cx + 12 + c * (itemW + 4)
-        const iy = cy + 56 + r * 114
+        const iy = cy + 96 + r * 114
         const equipped = this.player.data.equippedPet === skin.id
         const owned = this.player.data.ownedPets.includes(skin.id)
         this.roundRect(ix, iy, itemW, 104, 12)
@@ -857,7 +919,7 @@ export class MaomaoCanvasApp {
       // Theme color dots
       BG_THEMES.forEach((t, i) => {
         const dx = cx + 38 + i * 52
-        const dy = cy + 318
+        const dy = cy + 368
         ctx.fillStyle = t.color
         ctx.beginPath()
         ctx.arc(dx, dy, 17, 0, Math.PI * 2)
@@ -869,21 +931,6 @@ export class MaomaoCanvasApp {
           this.player.data.bgTheme = t.id
           this.player.save()
         })
-      })
-      // Mix-and-match pets toggle
-      const canMix = this.player.data.ownedPets.length >= 2
-      const mixOn = canMix && this.player.data.mixPets
-      const mixLabel = canMix
-        ? `🎲 百变混搭出场：${mixOn ? '已开启' : '未开启'}`
-        : '🎲 百变混搭出场（解锁2只宠开启）'
-      this.drawPill(cx + 24, cy + 362, cw - 48, 40, mixLabel, mixOn ? '#62DF35' : '#F2F6F4', mixOn ? '#FFFFFF' : '#5C7066')
-      this.addHit('toggle_mix_pets', cx + 24, cy + 362, cw - 48, 40, () => {
-        if (!canMix) {
-          this.showToast('再解锁 1 只萌宠即可开启百变混搭哦~')
-          return
-        }
-        this.player.data.mixPets = !this.player.data.mixPets
-        this.player.save()
       })
     } else if (this.modal === 'win') {
       this.drawPet(this.player.data.equippedPet, W / 2, cy + 72, 96, true, false)
