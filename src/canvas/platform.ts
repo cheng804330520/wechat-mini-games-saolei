@@ -16,6 +16,7 @@ export interface PlatformAdapter {
   createImage(src: string): Promise<HTMLImageElement>
   storageGet<T>(key: string, fallback: T): T
   storageSet<T>(key: string, value: T): void
+  playBgm(name: 'bgm_home' | 'bgm_play'): void
   playSfx(name: string): void
   vibrate(type?: 'light' | 'medium' | 'heavy'): void
   showRewardedAd(scene: string): Promise<boolean>
@@ -139,6 +140,22 @@ export function createH5Platform(): PlatformAdapter {
         // ignore
       }
     },
+    playBgm(name: 'bgm_home' | 'bgm_play') {
+      try {
+        if ((window as any).__maomaoBgmName === name) return
+        if ((window as any).__maomaoBgm) {
+          ;(window as any).__maomaoBgm.pause()
+        }
+        const a = new Audio(`./audio/${name}.mp3`)
+        a.loop = true
+        a.volume = 0.28
+        a.play().catch(() => {})
+        ;(window as any).__maomaoBgm = a
+        ;(window as any).__maomaoBgmName = name
+      } catch {
+        // ignore
+      }
+    },
     playSfx(name: string) {
       try {
         const a = new Audio(`./audio/${name}.mp3`)
@@ -163,11 +180,11 @@ export function createH5Platform(): PlatformAdapter {
 
 export function createWechatPlatform(): PlatformAdapter {
   const wxAny = (globalThis as any).wx
-  const sys = wxAny.getSystemInfoSync()
-  const dpr = Math.min(sys.pixelRatio || 2, 3)
-  const width = sys.windowWidth
-  const height = sys.windowHeight
-  let safeTop = (sys.statusBarHeight || 20) + 6
+  const winInfo = typeof wxAny.getWindowInfo === 'function' ? wxAny.getWindowInfo() : wxAny.getSystemInfoSync()
+  const dpr = Math.min(winInfo.pixelRatio || 2, 3)
+  const width = winInfo.windowWidth
+  const height = winInfo.windowHeight
+  let safeTop = (winInfo.statusBarHeight || 20) + 6
   let safeRight = 100
   try {
     const menu = wxAny.getMenuButtonBoundingClientRect()
@@ -185,11 +202,28 @@ export function createWechatPlatform(): PlatformAdapter {
   const ctx = canvas.getContext('2d') as CanvasRenderingContext2D
   ctx.scale(dpr, dpr)
 
+  // Polyfill roundRect on CanvasRenderingContext2D for WeChat Mini Game runtime
+  if (typeof (ctx as any).roundRect !== 'function') {
+    ;(ctx as any).roundRect = function (x: number, y: number, w: number, h: number, r: number | number[]) {
+      const rad = Math.min(Array.isArray(r) ? r[0] : r || 0, w / 2, h / 2)
+      this.beginPath()
+      this.moveTo(x + rad, y)
+      this.arcTo(x + w, y, x + w, y + h, rad)
+      this.arcTo(x + w, y + h, x, y + h, rad)
+      this.arcTo(x, y + h, x, y, rad)
+      this.arcTo(x, y, x + w, y, rad)
+      this.closePath()
+    }
+  }
+
   try {
     wxAny.setInnerAudioOption?.({ obeyMuteSwitch: false })
   } catch {
     // ignore
   }
+
+  let bgmAudio: any = null
+  let currentBgm = ''
 
   const downCbs: ((e: PointerEventData) => void)[] = []
   const moveCbs: ((e: PointerEventData) => void)[] = []
@@ -237,6 +271,24 @@ export function createWechatPlatform(): PlatformAdapter {
     storageSet<T>(key: string, value: T) {
       try {
         wxAny.setStorageSync(key, JSON.stringify(value))
+      } catch {
+        // ignore
+      }
+    },
+    playBgm(name: 'bgm_home' | 'bgm_play') {
+      try {
+        if (currentBgm === name && bgmAudio) return
+        if (bgmAudio) {
+          bgmAudio.stop()
+          bgmAudio.destroy()
+        }
+        bgmAudio = wxAny.createInnerAudioContext()
+        bgmAudio.src = `static/audio/${name}.mp3`
+        bgmAudio.loop = true
+        bgmAudio.volume = 0.32
+        bgmAudio.onError(() => {})
+        bgmAudio.play()
+        currentBgm = name
       } catch {
         // ignore
       }
