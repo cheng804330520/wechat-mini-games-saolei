@@ -1,0 +1,27 @@
+{
+  "name": "猫猫藏哪啦",
+  "appid": "__UNI__MAOMAO",
+  "description": "果冻糖果风萌宠逻辑推理小游戏",
+  "versionName": "1.0.0",
+  "versionCode": "100",
+  "transformPx": false,
+  "mp-weixin": {
+    "appid": "wx0000000000000000",
+    "setting": {
+      "urlCheck": false,
+      "es6": true,
+      "postcss": true,
+      "minified": true
+    },
+    "usingComponents": true,
+    "lazyCodeLoading": "requiredComponents"
+  },
+  "h5": {
+    "title": "猫猫藏哪啦",
+    "publicPath": "./",
+    "router": {
+      "mode": "hash"
+    }
+  },
+  "vueVersion": "3"
+}
