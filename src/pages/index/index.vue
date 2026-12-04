@@ -95,7 +95,7 @@
       <view v-if="activeModal === 'skins'" class="modal-card wide-card" @tap.stop>
         <view class="modal-header">
           <text class="modal-title">🎨 萌宠与主题装扮</text>
-          <text class="modal-close" @tap="activeModal = ''">✕</text>
+          <text class="modal-close" @tap="activeModal = ''">×</text>
         </view>
         <scroll-view scroll-y class="skin-scroll">
           <view class="section-lbl">8 款 3D 动态萌宠（余额 🪙 {{ store.coins }}）</view>
@@ -107,7 +107,7 @@
               :class="{ equipped: store.equippedPet === pet.id }"
               @tap="selectPet(pet.id, pet.price)"
             >
-              <image class="skin-thumb" :src="staticAsset(`pets/${pet.id}_idle.png`)" mode="aspectFit" />
+              <image class="skin-thumb" :src="staticAsset(`pets/pet_${pet.id}.png`)" mode="aspectFit" />
               <text class="skin-name">{{ pet.name }}</text>
               <text class="skin-tag">
                 {{ store.equippedPet === pet.id ? '使用中' : store.ownedPets.includes(pet.id) ? '已拥有' : `🪙 ${pet.price}` }}
@@ -146,7 +146,7 @@
       <view v-if="activeModal === 'online'" class="modal-card" @tap.stop>
         <view class="modal-header">
           <text class="modal-title">⏳ 在线时长奖励</text>
-          <text class="modal-close" @tap="activeModal = ''">✕</text>
+          <text class="modal-close" @tap="activeModal = ''">×</text>
         </view>
         <view class="online-list">
           <view v-for="item in ONLINE_REWARDS" :key="item.minutes" class="online-row">
@@ -172,7 +172,7 @@
       <view v-if="activeModal === 'rank'" class="modal-card" @tap.stop>
         <view class="modal-header">
           <text class="modal-title">🏆 萌宠推理榜</text>
-          <text class="modal-close" @tap="activeModal = ''">✕</text>
+          <text class="modal-close" @tap="activeModal = ''">×</text>
         </view>
         <view class="rank-list">
           <view class="rank-row me">
@@ -190,7 +190,7 @@
       <view v-if="activeModal === 'settings'" class="modal-card" @tap.stop>
         <view class="modal-header">
           <text class="modal-title">⚙️ 游戏设置</text>
-          <text class="modal-close" @tap="activeModal = ''">✕</text>
+          <text class="modal-close" @tap="activeModal = ''">×</text>
         </view>
         <view class="set-row">
           <text>背景音乐</text>
@@ -210,7 +210,7 @@
       <view v-if="activeModal === 'energy'" class="modal-card" @tap.stop>
         <view class="modal-header">
           <text class="modal-title">⚡ 补充体力</text>
-          <text class="modal-close" @tap="activeModal = ''">✕</text>
+          <text class="modal-close" @tap="activeModal = ''">×</text>
         </view>
         <view class="energy-desc">每 5 分钟自然恢复 1 点体力，连胜 3 关额外送 ⚡+2！</view>
         <view class="ad-btn" @tap="watchAdForEnergy">🎬 看视频领体力 ⚡+6</view>
@@ -322,8 +322,23 @@ onShow(() => {
   audioManager.sfxEnabled = store.sfxOn
 })
 
+function preloadAllPetImages() {
+  // #ifdef H5
+  const files: string[] = []
+  for (const p of PET_SKINS) {
+    files.push(`pets/pet_${p.id}.png`, `pets/pet_${p.id}_act.png`)
+    if (p.hasBlink) files.push(`pets/pet_${p.id}_blink.png`)
+  }
+  for (const f of files) {
+    const img = new Image()
+    img.src = staticAsset(f)
+  }
+  // #endif
+}
+
 onMounted(() => {
   capsule.value = getCapsuleLayout()
+  preloadAllPetImages()
 })
 </script>
 

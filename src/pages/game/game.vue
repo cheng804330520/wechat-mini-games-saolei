@@ -30,6 +30,13 @@
       <text class="sub-chip">⏱ {{ formatTime(elapsedSec) }}</text>
     </view>
 
+    <!-- 3-Slot Mini Rules Bar -->
+    <view class="mini-rules-bar">
+      <view class="rule-pill"><text>🎨 一种颜色一只宠</text></view>
+      <view class="rule-pill"><text>📏 每行每列仅一只</text></view>
+      <view class="rule-pill"><text>🚫 周围8格不碰触</text></view>
+    </view>
+
     <!-- Top Dark Toast -->
     <view v-if="toastText" class="top-toast">
       <view v-if="toastDotColor" class="toast-dot" :style="{ backgroundColor: toastDotColor }" />
@@ -59,6 +66,7 @@
         :tutorial-step="tutorialStep"
         :shake-cell="shakeCell"
         :shake-type="shakeType"
+        :hint-cell="hintCell"
         :just-revealed-key="justRevealedKey"
         :win-glow-keys="winGlowKeys"
         @single-tap="onSingleTap"
@@ -180,7 +188,7 @@ import { computed, onBeforeUnmount, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { usePlayerStore } from '@/stores/playerStore'
 import { BG_THEMES, PET_SKINS, REGION_COLORS } from '@/core/config'
-import { getDailyLevel, getLevelById } from '@/core/levelLoader'
+import { getDailyLevel, getLevelById, getMainLevelSync } from '@/core/levelLoader'
 import { GameEngine } from '@/core/gameEngine'
 import { TutorialEngine } from '@/core/tutorialEngine'
 import { audioManager } from '@/core/audioManager'
@@ -204,6 +212,7 @@ const toastText = ref('')
 const toastDotColor = ref('')
 const shakeCell = ref('')
 const shakeType = ref<'err' | 'warn' | ''>('')
+const hintCell = ref('')
 const justRevealedKey = ref('')
 const winGlowKeys = ref<string[]>([])
 
@@ -284,15 +293,14 @@ function syncFromEngine() {
   hearts.value = engine.value.hearts
 }
 
-async function initLevel(lvId: number, daily: boolean) {
-  isDaily.value = daily
-  const lv = daily ? getDailyLevel() : await getLevelById(lvId)
+function setupLevelInstance(lv: LevelData) {
   level.value = lv
   engine.value = new GameEngine(lv)
-  tutorial.value = daily ? null : new TutorialEngine(lv)
+  tutorial.value = isDaily.value ? null : new TutorialEngine(lv)
   syncFromEngine()
 
   elapsedSec.value = 0
+  hintCell.value = ''
   showWinModal.value = false
   showReviveModal.value = false
   showShareCard.value = false
@@ -305,6 +313,21 @@ async function initLevel(lvId: number, daily: boolean) {
     if (!showWinModal.value && !showReviveModal.value) elapsedSec.value++
   }, 1000)
   resetIdleHintTimer()
+}
+
+async function initLevel(lvId: number, daily: boolean) {
+  isDaily.value = daily
+  if (daily) {
+    setupLevelInstance(getDailyLevel())
+    return
+  }
+  const syncLv = getMainLevelSync(lvId)
+  if (syncLv) {
+    setupLevelInstance(syncLv)
+    return
+  }
+  const lv = await getLevelById(lvId)
+  setupLevelInstance(lv)
 }
 
 function triggerShake(r: number, c: number, type: 'err' | 'warn') {
@@ -370,6 +393,7 @@ function onDoubleTap(r: number, c: number) {
   if (res.type === 'revealed_ok' || res.type === 'won') {
     vibrate('medium')
     justRevealedKey.value = `${r},${c}`
+    if (hintCell.value === `${r},${c}`) hintCell.value = ''
     const skin = PET_SKINS.find((p) => p.id === store.equippedPet)
     audioManager.playSfx(skin?.sfx || 'sfx_pet_cat')
     syncFromEngine()
@@ -424,12 +448,11 @@ async function onHint() {
     else return
   }
   if (!store.useHint()) return
-  const cell = engine.value.useHint()
-  if (cell) {
-    justRevealedKey.value = `${cell[0]},${cell[1]}`
-    audioManager.playSfx('sfx_pet_cat')
-    syncFromEngine()
-    if (engine.value.isWon()) handleWinSequence()
+  const hint = engine.value.getHint()
+  if (hint) {
+    hintCell.value = `${hint.cell[0]},${hint.cell[1]}`
+    vibrate('light')
+    showTopToast(hint.reason, '', 4200)
   }
 }
 
@@ -561,7 +584,7 @@ onBeforeUnmount(() => {
   display: flex;
   justify-content: center;
   gap: 24rpx;
-  margin-top: 16rpx;
+  margin-top: 12rpx;
 }
 .sub-chip {
   padding: 6rpx 22rpx;
@@ -570,6 +593,23 @@ onBeforeUnmount(() => {
   font-size: 24rpx;
   font-weight: 700;
   color: #466153;
+}
+
+.mini-rules-bar {
+  display: flex;
+  justify-content: center;
+  gap: 10rpx;
+  margin: 10rpx 20rpx 0;
+}
+.rule-pill {
+  padding: 6rpx 14rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.86);
+  box-shadow: 0 4rpx 10rpx rgba(42, 92, 68, 0.08);
+  font-size: 20rpx;
+  font-weight: 700;
+  color: #3f5c4d;
+  white-space: nowrap;
 }
 
 .top-toast {

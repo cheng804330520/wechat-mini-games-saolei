@@ -30,7 +30,7 @@ interface PersistedState {
 const DEFAULT_STATE: PersistedState = {
   currentLevel: 1,
   clearedCount: 0,
-  coins: 20,
+  coins: 50,
   energy: MAX_ENERGY,
   lastEnergyTs: Date.now(),
   streak: 0,
@@ -49,12 +49,23 @@ const DEFAULT_STATE: PersistedState = {
   chestProgress: 0
 }
 
+const LEGACY_PET_MAP: Record<string, string> = {
+  dog: 'shiba',
+  rabbit: 'bunny'
+}
+
+function migratePetId(id: string): string {
+  return LEGACY_PET_MAP[id] || id
+}
+
 export const usePlayerStore = defineStore('player', {
   state: () => {
     const saved = storageGet<Partial<PersistedState>>(STORAGE_KEY, {})
+    const merged = { ...DEFAULT_STATE, ...saved }
+    merged.equippedPet = migratePetId(merged.equippedPet)
+    merged.ownedPets = [...new Set((merged.ownedPets || ['cat']).map(migratePetId))]
     return {
-      ...DEFAULT_STATE,
-      ...saved,
+      ...merged,
       sessionStartTs: Date.now()
     }
   },

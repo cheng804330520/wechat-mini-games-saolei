@@ -11,19 +11,20 @@
     <image
       class="pet-layer"
       :class="{ visible: activeFrame === 'idle' }"
-      :src="staticAsset(`pets/${petId}_idle.png`)"
+      :src="staticAsset(`pets/pet_${petId}.png`)"
       mode="aspectFit"
     />
     <image
+      v-if="hasBlinkFrame"
       class="pet-layer"
       :class="{ visible: activeFrame === 'blink' }"
-      :src="staticAsset(`pets/${petId}_blink.png`)"
+      :src="staticAsset(`pets/pet_${petId}_blink.png`)"
       mode="aspectFit"
     />
     <image
       class="pet-layer"
       :class="{ visible: activeFrame === 'act' }"
-      :src="staticAsset(`pets/${petId}_act.png`)"
+      :src="staticAsset(`pets/pet_${petId}_act.png`)"
       mode="aspectFit"
     />
     <!-- Pure CSS sparkle/heart particles on interact -->
@@ -34,8 +35,9 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { staticAsset } from '@/core/assetPath'
+import { PET_SKINS } from '@/core/config'
 
 const props = withDefaults(
   defineProps<{
@@ -59,6 +61,10 @@ const activeFrame = ref<'idle' | 'blink' | 'act'>('idle')
 const acting = ref(false)
 const showParticles = ref(false)
 
+const hasBlinkFrame = computed(() => {
+  return !!PET_SKINS.find((p) => p.id === props.petId)?.hasBlink
+})
+
 let blinkTimer: ReturnType<typeof setTimeout> | null = null
 let innerTimer: ReturnType<typeof setTimeout> | null = null
 let actTimer: ReturnType<typeof setTimeout> | null = null
@@ -72,7 +78,7 @@ function clearTimers() {
 function scheduleBlink() {
   const delay = 2200 + Math.floor(Math.random() * 2200) // 2.2s ~ 4.4s
   blinkTimer = setTimeout(() => {
-    if (!acting.value) {
+    if (!acting.value && hasBlinkFrame.value) {
       activeFrame.value = 'blink'
       const doubleBlink = Math.random() < 0.3
       innerTimer = setTimeout(() => {

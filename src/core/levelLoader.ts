@@ -4,6 +4,12 @@ import type { LevelData } from './types'
 const mainLevels = pack001 as unknown as LevelData[]
 const subPackCache: Record<number, LevelData[]> = {}
 
+export function getMainLevelSync(id: number): LevelData | null {
+  const clamped = Math.max(1, Math.min(500, id))
+  if (clamped <= 100) return mainLevels[clamped - 1]
+  return null
+}
+
 export async function getLevelById(id: number): Promise<LevelData> {
   const clamped = Math.max(1, Math.min(500, id))
   if (clamped <= 100) {

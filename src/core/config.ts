@@ -12,12 +12,12 @@ export const REGION_COLORS: RegionColorToken[] = [
 ]
 
 export const PET_SKINS: PetSkin[] = [
-  { id: 'cat', name: '橘猫团子', price: 0, sfx: 'sfx_pet_cat' },
+  { id: 'cat', name: '橘猫团子', price: 0, sfx: 'sfx_pet_cat', hasBlink: true },
   { id: 'pig', name: '粉粉小猪', price: 30, sfx: 'sfx_pet_pig' },
-  { id: 'dog', name: '柴犬阿柴', price: 60, sfx: 'sfx_pet_dog' },
+  { id: 'shiba', name: '柴犬阿柴', price: 60, sfx: 'sfx_pet_dog' },
   { id: 'duck', name: '呆萌小鸭', price: 80, sfx: 'sfx_pet_duck' },
   { id: 'panda', name: '国宝滚滚', price: 100, sfx: 'sfx_pet_cat' },
-  { id: 'rabbit', name: '奶糖兔兔', price: 120, sfx: 'sfx_pet_cat' },
+  { id: 'bunny', name: '奶糖兔兔', price: 120, sfx: 'sfx_pet_cat' },
   { id: 'frog', name: '呱呱青蛙', price: 150, sfx: 'sfx_pet_duck' },
   { id: 'bear', name: '蜂蜜小熊', price: 180, sfx: 'sfx_pet_dog' }
 ]

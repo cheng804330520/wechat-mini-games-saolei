@@ -8,6 +8,10 @@
       @touchmove.stop.prevent="onTouchMove"
       @touchend.stop.prevent="onTouchEnd"
       @touchcancel.stop.prevent="onTouchEnd"
+      @mousedown.stop.prevent="onMouseDown"
+      @mousemove.stop.prevent="onMouseMove"
+      @mouseup.stop.prevent="onMouseUp"
+      @mouseleave.stop.prevent="onMouseUp"
     >
       <view
         v-for="cell in flatCells"
@@ -22,6 +26,7 @@
             'is-shake-warn': shakeCell === cell.key && shakeType === 'warn',
             'is-tut-hl': isTutHighlight(cell.r, cell.c),
             'is-tut-dash': isTutDashed(cell.r, cell.c),
+            'is-hint-pulse': hintCell === cell.key,
             'is-win-glow': winGlowSet.has(cell.key)
           }
         ]"
@@ -68,6 +73,7 @@ const props = defineProps<{
   tutorialStep: TutorialStep | null
   shakeCell: string
   shakeType: 'err' | 'warn' | ''
+  hintCell: string
   justRevealedKey: string
   winGlowKeys: string[]
 }>()
@@ -98,6 +104,7 @@ let startCell: [number, number] | null = null
 let lastDragCellKey = ''
 let lastTapCellKey = ''
 let lastTapTs = 0
+let lastTouchTs = 0 // Guard: ignore simulated mouse events within 500ms of touch
 
 const winGlowSet = computed(() => new Set(props.winGlowKeys))
 
@@ -175,11 +182,9 @@ function pointToCell(clientX: number, clientY: number): [number, number] | null 
   return [r, c]
 }
 
-function onTouchStart(e: any) {
-  const touch = e.touches?.[0]
-  if (!touch) return
+function handlePointerDown(clientX: number, clientY: number) {
   if (!boardRect) measureBoard()
-  const cell = pointToCell(touch.clientX, touch.clientY)
+  const cell = pointToCell(clientX, clientY)
   if (!cell) return
 
   const [r, c] = cell
@@ -191,11 +196,9 @@ function onTouchStart(e: any) {
   lastDragCellKey = `${r},${c}`
 }
 
-function onTouchMove(e: any) {
+function handlePointerMove(clientX: number, clientY: number) {
   if (!isDragging) return
-  const touch = e.touches?.[0]
-  if (!touch) return
-  const cell = pointToCell(touch.clientX, touch.clientY)
+  const cell = pointToCell(clientX, clientY)
   if (!cell) return
 
   const [r, c] = cell
@@ -212,7 +215,7 @@ function onTouchMove(e: any) {
   }
 }
 
-function onTouchEnd() {
+function handlePointerUp() {
   activeRow.value = -1
   activeCol.value = -1
   if (!isDragging) return
@@ -229,18 +232,52 @@ function onTouchEnd() {
     const key = `${r},${c}`
     const now = Date.now()
     if (key === lastTapCellKey && now - lastTapTs <= DOUBLE_TAP_MS) {
-      // Fast double tap -> reveal verification
       lastTapCellKey = ''
       lastTapTs = 0
       emit('doubleTap', r, c)
     } else {
-      // Single tap (or slow tap > 280ms) -> toggle Empty <-> Manual X
       lastTapCellKey = key
       lastTapTs = now
       emit('singleTap', r, c)
     }
   }
   startCell = null
+}
+
+function onTouchStart(e: any) {
+  lastTouchTs = Date.now()
+  const touch = e.touches?.[0]
+  if (!touch) return
+  handlePointerDown(touch.clientX, touch.clientY)
+}
+
+function onTouchMove(e: any) {
+  lastTouchTs = Date.now()
+  const touch = e.touches?.[0]
+  if (!touch) return
+  handlePointerMove(touch.clientX, touch.clientY)
+}
+
+function onTouchEnd() {
+  lastTouchTs = Date.now()
+  handlePointerUp()
+}
+
+function onMouseDown(e: MouseEvent) {
+  if (Date.now() - lastTouchTs < 500) return
+  if (e.button !== 0) return
+  measureBoard()
+  handlePointerDown(e.clientX, e.clientY)
+}
+
+function onMouseMove(e: MouseEvent) {
+  if (Date.now() - lastTouchTs < 500) return
+  handlePointerMove(e.clientX, e.clientY)
+}
+
+function onMouseUp() {
+  if (Date.now() - lastTouchTs < 500) return
+  handlePointerUp()
 }
 
 function playDealAnimation() {
@@ -317,6 +354,13 @@ onMounted(() => {
     z-index: 2;
   }
 
+  &.is-hint-pulse {
+    border: 5rpx dashed #ffffff;
+    box-shadow: 0 0 0 6rpx rgba(255, 212, 38, 0.95), 0 0 24rpx rgba(255, 138, 43, 0.85);
+    animation: hint-pulse 0.9s ease-in-out infinite;
+    z-index: 4;
+  }
+
   &.is-win-glow {
     box-shadow: 0 0 24rpx #ffd426, inset 0 0 0 6rpx #fff7c2;
     filter: brightness(1.18);
@@ -375,6 +419,11 @@ onMounted(() => {
 @keyframes finger-bob {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-10rpx); }
+}
+
+@keyframes hint-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(0.93); }
 }
 
 @keyframes cell-shake {

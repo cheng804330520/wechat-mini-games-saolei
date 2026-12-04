@@ -110,12 +110,14 @@ export class GameEngine {
     }
   }
 
-  // Hint: reveal one unfound pet directly
-  public useHint(): [number, number] | null {
+  // Hint: ONLY point out an unfound pet cell + reason, NEVER auto-reveal it
+  public getHint(): { cell: [number, number]; reason: string } | null {
     for (const [r, c] of this.level.solution) {
       if (this.board[r][c] !== 2) {
-        this.board[r][c] = 2
-        return [r, c]
+        return {
+          cell: [r, c],
+          reason: `观察第 ${r + 1} 行第 ${c + 1} 列，这只萌宠就藏在脉冲高亮格里（快速双击翻开）！`
+        }
       }
     }
     return null

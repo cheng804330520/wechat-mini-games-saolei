@@ -14,6 +14,7 @@ export interface PetSkin {
   name: string
   price: number
   sfx: string
+  hasBlink?: boolean
 }
 
 export interface BgTheme {

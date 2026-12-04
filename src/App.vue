@@ -22,6 +22,20 @@ page {
   user-select: none;
 }
 
+/* #ifdef H5 */
+body {
+  background-color: #dfece5;
+}
+uni-app,
+#app {
+  max-width: 430px;
+  margin: 0 auto;
+  min-height: 100vh;
+  box-shadow: 0 0 36px rgba(32, 68, 52, 0.14);
+  overflow: hidden;
+}
+/* #endif */
+
 .bg-pat-dots {
   background-image: radial-gradient(rgba(62, 178, 24, 0.12) 4rpx, transparent 4rpx);
   background-size: 36rpx 36rpx;
