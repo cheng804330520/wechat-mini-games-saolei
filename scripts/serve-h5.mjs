@@ -2,7 +2,7 @@ import http from 'http'
 import fs from 'fs'
 import path from 'path'
 
-const root = path.resolve('dist/build/h5')
+const root = path.resolve('dist/h5')
 const subpath = '/wechat-mini-games-saolei'
 const mime = {
   '.html': 'text/html; charset=utf-8',
