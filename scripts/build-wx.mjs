@@ -60,6 +60,15 @@ fs.writeFileSync(
 fs.cpSync(path.join(ROOT, 'src', 'static', 'audio'), path.join(OUT, 'static', 'audio'), { recursive: true })
 fs.cpSync(path.join(ROOT, 'src', 'static', 'assets', 'main_pkg'), path.join(OUT, 'assets', 'main_pkg'), { recursive: true })
 fs.cpSync(path.join(ROOT, 'src', 'static', 'assets', 'thumbs'), path.join(OUT, 'assets', 'thumbs'), { recursive: true })
+fs.mkdirSync(path.join(OUT, 'assets', 'fonts'), { recursive: true })
+fs.copyFileSync(
+  path.join(ROOT, 'src', 'static', 'assets', 'fonts', 'maomao_kuaile_subset.ttf'),
+  path.join(OUT, 'assets', 'fonts', 'maomao_kuaile_subset.ttf')
+)
+fs.copyFileSync(
+  path.join(ROOT, 'src', 'static', 'assets', 'fonts', 'maomao_fredoka_num.ttf'),
+  path.join(OUT, 'assets', 'fonts', 'maomao_fredoka_num.ttf')
+)
 
 // Subpackage: 20 unlockable 20f sheets + empty game.js entry
 const subOut = path.join(OUT, 'subpackages', 'skins')

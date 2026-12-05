@@ -23,52 +23,48 @@ export class TutorialEngine {
     return null
   }
 
-  // Level 1 (4x4, 4-step interactive tutorial)
+  // Level 1 (4x4, 4-step concise tutorial <= 25 chars each)
   private getLevel1Step(board: CellState[][]): TutorialStep | null {
-    // Step 1: Single cell (2,0)
     if (board[2][0] !== 2) {
       const c1 = getColorName(this.level.regions[2][0])
       return {
         stepIndex: 1,
         totalSteps: 4,
-        text: `单格颜色必有猫！快速双击${c1}方块翻开它`,
+        text: `这块${c1}只有 1 格，双击翻开它！`,
         action: 'reveal',
         highlightCells: [[2, 0]],
         fingerCell: [2, 0]
       }
     }
-    // Step 2: Mark X on 5 surrounding/row/col cells around (2,0)
     const step2Targets: [number, number][] = [[1, 0], [1, 1], [2, 1], [3, 0], [3, 1]]
     const allMarked = step2Targets.every(([r, c]) => board[r][c] === 1 || board[r][c] === 2)
     if (!allMarked && board[3][2] !== 2) {
       return {
         stepIndex: 2,
         totalSteps: 4,
-        text: '同行/同列/周围8格不能有猫，单击或按住滑动划 × 排除虚线格',
+        text: '点或滑虚线格划 ×，排除周围与同行同列！',
         action: 'markX',
         highlightCells: [],
         dashedCells: step2Targets
       }
     }
-    // Step 3: Unique cell (3,2)
     if (board[3][2] !== 2) {
       const c3 = getColorName(this.level.regions[3][2])
       return {
         stepIndex: 3,
         totalSteps: 4,
-        text: `${c3}只剩这 1 个空位了！快速双击翻开第 2 只猫猫`,
+        text: `${c3}只剩这 1 格，双击翻开第 2 只！`,
         action: 'reveal',
         highlightCells: [[3, 2]],
         fingerCell: [3, 2]
       }
     }
-    // Step 4: Safe cell (0,1)
     if (board[0][1] !== 2) {
       const c4 = getColorName(this.level.regions[0][1])
       return {
         stepIndex: 4,
         totalSteps: 4,
-        text: `顶行${c4}唯一安全格就是它！双击翻开，最后 1 只交给你啦~`,
+        text: `顶行${c4}只剩这 1 格，双击翻开它！`,
         action: 'reveal',
         highlightCells: [[0, 1]],
         fingerCell: [0, 1]
@@ -90,10 +86,11 @@ export class TutorialEngine {
     if (!singleReg) return null
     const [sr, sc] = singleReg[0]
     if (board[sr][sc] === 2) return null
+    const cname = getColorName(this.level.regions[sr][sc])
     return {
       stepIndex: 1,
       totalSteps: 1,
-      text: '先找单格突破口！快速双击翻开后，剩下的交给你独立推理~',
+      text: `先看单格${cname}突破口，双击翻开它！`,
       action: 'reveal',
       highlightCells: [[sr, sc]],
       fingerCell: [sr, sc]
@@ -110,7 +107,7 @@ export class TutorialEngine {
     return {
       stepIndex: 1,
       totalSteps: 1,
-      text: `新技巧「区块锁列」：左上${cname}全在第1列，先把第1列其余3格划 × 排除！`,
+      text: `${cname}全在第1列，把同列其余3格划 ×！`,
       action: 'markX',
       highlightCells: [[0, 0], [1, 0]],
       dashedCells: colOthers
@@ -127,7 +124,7 @@ export class TutorialEngine {
     return {
       stepIndex: 1,
       totalSteps: 1,
-      text: `新技巧「区块锁行」：右上${cname}全在第1行，先把第1行其余4格划 × 排除！`,
+      text: `${cname}全在第1行，把同行其余4格划 ×！`,
       action: 'markX',
       highlightCells: [[0, 4], [0, 5]],
       dashedCells: rowOthers

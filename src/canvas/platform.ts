@@ -13,6 +13,8 @@ export interface PlatformAdapter {
   readonly dpr: number
   readonly safeTop: number
   readonly safeRight: number
+  readonly displayFont: string
+  readonly bodyFont: string
   readonly ctx: CanvasRenderingContext2D
   createImage(src: string): Promise<HTMLImageElement>
   storageGet<T>(key: string, fallback: T): T
@@ -120,6 +122,8 @@ export function createH5Platform(): PlatformAdapter {
     dpr,
     safeTop: 14,
     safeRight: 14,
+    displayFont: "'MaomaoFredoka', 'MaomaoKuaiLe', 'YouYuan', 'STYuanti-SC-Bold', 'PingFang SC', sans-serif",
+    bodyFont: "'MaomaoFredoka', 'YouYuan', 'STYuanti-SC-Regular', 'PingFang SC', sans-serif",
     ctx,
     createImage(src: string) {
       return new Promise((resolve, reject) => {
@@ -212,6 +216,18 @@ export function createWechatPlatform(): PlatformAdapter {
 
   let bgmAudio: any = null
   let currentBgm = ''
+  let wxKuaile = ''
+  let wxFredoka = ''
+  try {
+    if (typeof wxAny.loadFont === 'function') {
+      wxKuaile = wxAny.loadFont('assets/fonts/maomao_kuaile_subset.ttf') || ''
+      wxFredoka = wxAny.loadFont('assets/fonts/maomao_fredoka_num.ttf') || ''
+    }
+  } catch {
+    // ignore
+  }
+  const wxDisplayFont = [wxFredoka, wxKuaile, 'sans-serif'].filter(Boolean).join(', ')
+  const wxBodyFont = [wxFredoka, 'sans-serif'].filter(Boolean).join(', ')
 
   const downCbs: ((e: PointerEventData) => void)[] = []
   const moveCbs: ((e: PointerEventData) => void)[] = []
@@ -238,6 +254,8 @@ export function createWechatPlatform(): PlatformAdapter {
     dpr,
     safeTop,
     safeRight,
+    displayFont: wxDisplayFont,
+    bodyFont: wxBodyFont,
     ctx,
     createImage(src: string) {
       return new Promise((resolve, reject) => {

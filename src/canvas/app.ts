@@ -594,11 +594,31 @@ export class MaomaoCanvasApp {
     ctx.restore()
   }
 
-  private drawPillText(x: number, y: number, w: number, h: number, text: string, bg = 'rgba(255,255,255,0.95)', color = '#2C3E50') {
+  private fDisp(px: number, weight = 800): string {
+    return `${weight} ${px}px ${this.p.displayFont}`
+  }
+
+  private fBody(px: number, weight = 600): string {
+    return `${weight} ${px}px ${this.p.bodyFont}`
+  }
+
+  private getShortPetName(skin: SkinItem): string {
+    const map: Record<string, string> = {
+      samoyed: '萨摩耶',
+      malamute: '阿拉斯加',
+      husky: '哈士奇',
+      corgi: '柯基',
+      raccoon: '小浣熊',
+      capybara: '卡皮巴拉'
+    }
+    return map[skin.id] || skin.name
+  }
+
+  private drawPillText(x: number, y: number, w: number, h: number, text: string, bg = 'rgba(255,255,255,0.95)', color = '#4E342E', fontSize = 14) {
     const ctx = this.p.ctx
     this.drawPillBg(x, y, w, h, bg)
     ctx.fillStyle = color
-    ctx.font = '700 13px sans-serif'
+    ctx.font = this.fDisp(fontSize, 800)
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.fillText(text, x + w / 2, y + h / 2)
@@ -819,27 +839,28 @@ export class MaomaoCanvasApp {
     drawGearIcon(ctx, 31, top + 16, 8)
     this.addHit('home_settings', 14, top, 34, 32, () => { this.modal = 'settings' })
 
-    this.drawPillBg(54, top, 82, 32)
-    drawCoinIcon(ctx, 70, top + 16, 8.5)
-    ctx.fillStyle = '#2C3E50'
-    ctx.font = '800 13px sans-serif'
+    this.drawPillBg(54, top, 86, 34)
+    drawCoinIcon(ctx, 70, top + 17, 9)
+    ctx.fillStyle = '#4E342E'
+    ctx.font = this.fDisp(15.5, 800)
     ctx.textAlign = 'left'
     ctx.textBaseline = 'middle'
-    ctx.fillText(String(this.player.data.coins), 84, top + 16)
+    ctx.fillText(String(this.player.data.coins), 84, top + 17)
 
-    this.drawPillBg(142, top, 98, 32)
-    drawBoltIcon(ctx, 158, top + 16, 8)
-    ctx.fillStyle = '#2C3E50'
-    ctx.fillText(`${this.player.data.stamina}/${MAX_STAMINA}`, 170, top + 16)
+    this.drawPillBg(146, top, 102, 34)
+    drawBoltIcon(ctx, 162, top + 17, 8.5)
+    ctx.fillStyle = '#4E342E'
+    ctx.font = this.fDisp(15.5, 800)
+    ctx.fillText(`${this.player.data.stamina}/${MAX_STAMINA}`, 174, top + 17)
     ctx.fillStyle = '#52D938'
     ctx.beginPath()
-    ctx.arc(227, top + 16, 8.5, 0, Math.PI * 2)
+    ctx.arc(235, top + 17, 9, 0, Math.PI * 2)
     ctx.fill()
     ctx.fillStyle = '#FFFFFF'
-    ctx.font = '900 13px sans-serif'
+    ctx.font = this.fDisp(14, 900)
     ctx.textAlign = 'center'
-    ctx.fillText('+', 227, top + 16.5)
-    this.addHit('energy_top', 142, top, 98, 32, () => {
+    ctx.fillText('+', 235, top + 17.5)
+    this.addHit('energy_top', 146, top, 102, 34, () => {
       if (this.player.data.stamina >= MAX_STAMINA) {
         this.showToast('体力已满（16/16），无需补充哦~')
         return
@@ -849,9 +870,9 @@ export class MaomaoCanvasApp {
     })
 
     // Quick mute/volume toggle on home top bar
-    this.drawPillBg(246, top, 34, 32)
-    drawVolumeIcon(ctx, 263, top + 16, 8, !this.player.data.bgmOn && !this.player.data.sfxOn)
-    this.addHit('home_mute', 246, top, 34, 32, () => this.toggleQuickMute())
+    this.drawPillBg(254, top, 34, 34)
+    drawVolumeIcon(ctx, 271, top + 17, 8.5, !this.player.data.bgmOn && !this.player.data.sfxOn)
+    this.addHit('home_mute', 254, top, 34, 34, () => this.toggleQuickMute())
 
     // Side jelly buttons
     const sideY = top + 72
@@ -910,20 +931,20 @@ export class MaomaoCanvasApp {
     const cy = H * 0.45
     this.drawPillText(W / 2 - 96, cy - 172, 192, 28, `连胜 ${this.player.data.winStreak % 3}/3 送体力 +2`, 'rgba(255,255,255,0.92)', '#C24D00')
 
-    // 3-color title
+    // 3-color title (cute display font + soft white outline)
     ctx.save()
-    ctx.font = '900 38px sans-serif'
+    ctx.font = this.fDisp(40, 900)
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    ctx.lineWidth = 6
+    ctx.lineWidth = 7
     ctx.strokeStyle = '#FFFFFF'
     ctx.strokeText('猫猫藏哪啦', W / 2, cy - 120)
     ctx.fillStyle = '#FF7A1A'
-    ctx.fillText('猫猫', W / 2 - 58, cy - 120)
+    ctx.fillText('猫猫', W / 2 - 60, cy - 120)
     ctx.fillStyle = '#2FA618'
     ctx.fillText('藏哪', W / 2 + 18, cy - 120)
     ctx.fillStyle = '#F43F8E'
-    ctx.fillText('啦', W / 2 + 76, cy - 120)
+    ctx.fillText('啦', W / 2 + 78, cy - 120)
     ctx.restore()
 
     // White halo + 3D Pet
@@ -961,7 +982,7 @@ export class MaomaoCanvasApp {
     ctx.fillStyle = 'rgba(255,255,255,0.45)'
     ctx.fill()
     ctx.fillStyle = '#FFFFFF'
-    ctx.font = '900 19px sans-serif'
+    ctx.font = this.fDisp(19, 900)
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     const hasSaved = this.player.data.savedRun?.levelId === this.player.data.currentLevel
@@ -985,7 +1006,7 @@ export class MaomaoCanvasApp {
     })
 
     const title = this.isDaily ? '每日挑战 7×7' : `第 ${this.level.id} 关${this.level.relax ? ' · 轻松' : ''}`
-    this.drawPillText(52, top, 110, 32, title)
+    this.drawPillText(52, top, 114, 34, title, 'rgba(255,255,255,0.95)', '#4E342E', 15.5)
 
     this.drawPillBg(168, top, 60, 32)
     drawHeartIcon(ctx, 186, top + 16, 7, this.engine.hearts >= 1)
@@ -1326,13 +1347,13 @@ export class MaomaoCanvasApp {
     ctx.stroke()
     ctx.restore()
 
-    // Bubble directly above or below spotlight hole (auto-wrap, never clipped)
-    const bw = Math.min(W - 36, 310)
-    ctx.font = '600 13px sans-serif'
+    // Bubble directly above or below spotlight hole (enlarged mobile font: title 19px, body 16px, line-height 1.55)
+    const bw = Math.min(W - 28, 336)
+    ctx.font = this.fBody(16, 600)
     const lines: string[] = []
     let cur = ''
     for (const ch of bubbleText) {
-      if (ctx.measureText(cur + ch).width > bw - 28 && cur.length > 0) {
+      if (ctx.measureText(cur + ch).width > bw - 30 && cur.length > 0) {
         lines.push(cur)
         cur = ch
       } else {
@@ -1340,12 +1361,13 @@ export class MaomaoCanvasApp {
       }
     }
     if (cur) lines.push(cur)
-    const bh = 62 + lines.length * 19
+    const lineH = 25
+    const bh = 74 + lines.length * lineH
     const showAbove = minY > bh + 86
-    const btx = Math.max(18, Math.min(W - bw - 18, (minX + maxX) / 2 - bw / 2))
+    const btx = Math.max(14, Math.min(W - bw - 14, (minX + maxX) / 2 - bw / 2))
     const bty = showAbove ? minY - bh - 12 : Math.min(H - bh - 76, maxY + 12)
 
-    this.roundRect(btx, bty, bw, bh, 16)
+    this.roundRect(btx, bty, bw, bh, 18)
     ctx.fillStyle = '#FFFFFF'
     ctx.fill()
 
@@ -1365,19 +1387,19 @@ export class MaomaoCanvasApp {
     ctx.fill()
 
     ctx.fillStyle = '#2FA618'
-    ctx.font = '800 12px sans-serif'
+    ctx.font = this.fDisp(19, 800)
     ctx.textAlign = 'left'
-    ctx.fillText(stepTitle, btx + 14, bty + 18)
+    ctx.fillText(stepTitle, btx + 15, bty + 22)
 
-    ctx.fillStyle = '#1E293B'
-    ctx.font = '600 13px sans-serif'
-    lines.forEach((l, i) => ctx.fillText(l, btx + 14, bty + 38 + i * 19))
+    ctx.fillStyle = '#4E342E'
+    ctx.font = this.fBody(16, 600)
+    lines.forEach((l, i) => ctx.fillText(l, btx + 15, bty + 48 + i * lineH))
 
     // Dismiss / Skip button inside bubble
-    const okW = 76
-    const okX = btx + bw - okW - 12
-    const okY = bty + bh - 30
-    this.drawPillText(okX, okY, okW, 24, '知道了', '#52D938', '#FFFFFF')
+    const okW = 86
+    const okX = btx + bw - okW - 14
+    const okY = bty + bh - 34
+    this.drawPillText(okX, okY, okW, 28, '知道了', '#52D938', '#FFFFFF', 15)
     this.addHit('spotlight_ok', okX, okY, okW, 24, () => {
       if (this.activeHint) {
         this.activeHint = null
@@ -1392,8 +1414,8 @@ export class MaomaoCanvasApp {
     ctx.fillStyle = 'rgba(15, 23, 42, 0.62)'
     ctx.fillRect(0, 0, W, H)
 
-    const cw = Math.min(W - 24, 382)
-    const ch = this.modal === 'skins' ? Math.min(H - 36, 588) : this.modal === 'settings' ? 370 : this.modal === 'win' ? 372 : 330
+    const cw = Math.min(W - 20, 392)
+    const ch = this.modal === 'skins' ? Math.min(H - 28, 636) : this.modal === 'settings' ? 370 : this.modal === 'win' ? 376 : 330
     const cx = (W - cw) / 2
     const cy = (H - ch) / 2
     this.roundRect(cx, cy, cw, ch, 22)
@@ -1432,7 +1454,7 @@ export class MaomaoCanvasApp {
       ctx.fillStyle = '#52D938'
       ctx.fill()
 
-      // 2. 6 Series Tabs (全部 / 喵星人 / 汪星人 / 软萌农场 / 森林奇遇 / 顶流限定)
+      // 2. 6 Series Tabs (>= 13.5px bold, warm cocoa text)
       const tabs: { id: 'all' | SkinSeriesId; label: string }[] = [
         { id: 'all', label: '全部' },
         { id: 'cats', label: '喵星人' },
@@ -1442,12 +1464,12 @@ export class MaomaoCanvasApp {
         { id: 'vip', label: '顶流' }
       ]
       const tabY = cy + 50
-      const tabW = (cw - 32 - 5 * 4) / 6
+      const tabW = (cw - 28 - 5 * 4) / 6
       tabs.forEach((tab, idx) => {
-        const tx = cx + 16 + idx * (tabW + 4)
+        const tx = cx + 14 + idx * (tabW + 4)
         const active = this.activeSkinTab === tab.id
-        this.drawPillText(tx, tabY, tabW, 24, tab.label, active ? '#52D938' : '#F1F5F9', active ? '#FFFFFF' : '#475569')
-        this.addHit(`tab_${tab.id}`, tx, tabY, tabW, 24, () => {
+        this.drawPillText(tx, tabY, tabW, 28, tab.label, active ? '#52D938' : '#F1F5F9', active ? '#FFFFFF' : '#4E342E', 13.5)
+        this.addHit(`tab_${tab.id}`, tx, tabY, tabW, 28, () => {
           this.activeSkinTab = tab.id
           this.skinPage = 0
           const firstList = tab.id === 'all' ? SKINS_24 : SKINS_24.filter((s) => s.series === tab.id)
@@ -1526,20 +1548,20 @@ export class MaomaoCanvasApp {
       })
       nextY += 84
 
-      // 5. Filtered Pet Grid (4 cols x 2 rows = 8 per page)
+      // 5. Filtered Pet Grid (FIXED 3 cols x 3 rows = 9 per page, single series fits on 1 page)
       const list = this.activeSkinTab === 'all' ? SKINS_24 : SKINS_24.filter((s) => s.series === this.activeSkinTab)
-      const pageSize = 8
+      const pageSize = 9
       const totalPages = Math.max(1, Math.ceil(list.length / pageSize))
       this.skinPage = Math.min(this.skinPage, totalPages - 1)
       const pageItems = list.slice(this.skinPage * pageSize, (this.skinPage + 1) * pageSize)
 
-      const cols = 4
-      const itemW = (cw - 32 - 12) / cols
-      const itemH = 92
+      const cols = 3
+      const itemW = (cw - 28 - 16) / cols
+      const itemH = 96
       pageItems.forEach((skin, idx) => {
         const r = Math.floor(idx / cols)
         const c = idx % cols
-        const ix = cx + 16 + c * (itemW + 4)
+        const ix = cx + 14 + c * (itemW + 8)
         const iy = nextY + r * (itemH + 6)
         const equipped = this.player.data.equippedPet === skin.id
         const selected = this.selectedShopPetId === skin.id
@@ -1555,15 +1577,15 @@ export class MaomaoCanvasApp {
           ctx.stroke()
         }
         // Rarity badge top-left
-        this.roundRect(ix + 4, iy + 4, 24, 14, 5)
+        this.roundRect(ix + 5, iy + 5, 28, 15, 6)
         ctx.fillStyle = rs.text
         ctx.fill()
         ctx.fillStyle = '#FFFFFF'
-        ctx.font = '800 9px sans-serif'
+        ctx.font = this.fDisp(10, 800)
         ctx.textAlign = 'center'
-        ctx.fillText(rs.label, ix + 16, iy + 11)
+        ctx.fillText(rs.label, ix + 19, iy + 13)
 
-        // Use lightweight thumb on unselected cards, 20f live sheet on selected card
+        // Lightweight thumb on unselected cards, 20f live sheet on selected card
         this.drawPet(
           skin.id,
           ix + itemW / 2,
@@ -1575,12 +1597,12 @@ export class MaomaoCanvasApp {
           0,
           selected ? this.shopPreviewSprite : undefined
         )
-        ctx.fillStyle = '#1E293B'
-        ctx.font = '700 10px sans-serif'
-        ctx.fillText(skin.name.slice(0, 6), ix + itemW / 2, iy + 69)
+        ctx.fillStyle = '#4E342E'
+        ctx.font = this.fDisp(13.5, 800)
+        ctx.fillText(this.getShortPetName(skin), ix + itemW / 2, iy + 70)
         ctx.fillStyle = equipped ? '#2FA618' : '#C24D00'
-        ctx.font = '700 10px sans-serif'
-        ctx.fillText(equipped ? '使用中' : owned ? '已拥有' : `${skin.price}币`, ix + itemW / 2, iy + 83)
+        ctx.font = this.fDisp(13, 800)
+        ctx.fillText(equipped ? '使用中' : owned ? '已拥有' : `${skin.price}币`, ix + itemW / 2, iy + 86)
 
         this.addHit(`skin_${skin.id}`, ix, iy, itemW, itemH, () => {
           this.selectedShopPetId = skin.id
@@ -1589,19 +1611,19 @@ export class MaomaoCanvasApp {
         })
       })
 
-      // Pagination bar (when > 1 page, e.g. 全部 24)
-      const pagerY = nextY + 2 * (itemH + 6) + 2
+      // Pagination bar (only for 全部 24 -> 3 pages)
+      const pagerY = nextY + 3 * (itemH + 6) + 2
       if (totalPages > 1) {
-        this.drawPillText(cx + 16, pagerY, 64, 24, '上一页', this.skinPage > 0 ? '#E2E8F0' : '#F8FAFC', '#475569')
-        this.addHit('skin_prev', cx + 16, pagerY, 64, 24, () => {
+        this.drawPillText(cx + 14, pagerY, 72, 26, '上一页', this.skinPage > 0 ? '#E2E8F0' : '#F8FAFC', '#4E342E', 13)
+        this.addHit('skin_prev', cx + 14, pagerY, 72, 26, () => {
           if (this.skinPage > 0) this.skinPage--
         })
-        ctx.fillStyle = '#64748B'
-        ctx.font = '700 12px sans-serif'
+        ctx.fillStyle = '#795548'
+        ctx.font = this.fDisp(13.5, 800)
         ctx.textAlign = 'center'
-        ctx.fillText(`${this.skinPage + 1} / ${totalPages}`, W / 2, pagerY + 12)
-        this.drawPillText(cx + cw - 80, pagerY, 64, 24, '下一页', this.skinPage < totalPages - 1 ? '#E2E8F0' : '#F8FAFC', '#475569')
-        this.addHit('skin_next', cx + cw - 80, pagerY, 64, 24, () => {
+        ctx.fillText(`${this.skinPage + 1} / ${totalPages}`, W / 2, pagerY + 13)
+        this.drawPillText(cx + cw - 86, pagerY, 72, 26, '下一页', this.skinPage < totalPages - 1 ? '#E2E8F0' : '#F8FAFC', '#4E342E', 13)
+        this.addHit('skin_next', cx + cw - 86, pagerY, 72, 26, () => {
           if (this.skinPage < totalPages - 1) this.skinPage++
         })
       }
@@ -1747,25 +1769,28 @@ export class MaomaoCanvasApp {
       }
       ctx.restore()
       this.drawPet(this.player.data.equippedPet, W / 2, cy + 72, 98, false, false, 0, 0, this.shopPreviewSprite)
-      ctx.font = '900 21px sans-serif'
+      ctx.font = this.fDisp(22, 900)
+      ctx.fillStyle = '#4E342E'
       ctx.fillText(`第 ${this.level?.id} 关 通关！`, W / 2, cy + 138)
-      ctx.font = '600 12px sans-serif'
-      ctx.fillStyle = '#475569'
-      ctx.fillText(`基础奖励 +5金币 · 满5关领 30金币 + 1提示 (${this.lastChestDisplay})`, W / 2, cy + 166)
+      ctx.font = this.fBody(14, 600)
+      ctx.fillStyle = '#795548'
+      const remainChest = Math.max(0, 5 - this.player.data.chestProgress)
+      ctx.fillText(remainChest === 0 ? '5关宝箱已开启！' : `再过 ${remainChest} 关领 30币 + 1提示`, W / 2, cy + 166)
 
       if (!this.claimed10x) {
-        this.drawPillText(cx + 24, cy + 190, cw - 48, 42, '看视频领 10 倍奖励 (补发+45金币)', '#FF7A1A', '#FFFFFF')
-        this.addHit('win_10x', cx + 24, cy + 190, cw - 48, 42, () => {
+        this.drawPillText(cx + 22, cy + 190, cw - 44, 44, '看视频领 10 倍奖励  +50🪙', '#FF7A1A', '#FFFFFF', 17.5)
+        this.addHit('win_10x', cx + 22, cy + 190, cw - 44, 44, () => {
           this.runRewardedAd('win_10x', () => {
             this.claimed10x = true
+            // Strictly capped at 10x total (5 base + 45 bonus = 50)
             this.player.addCoins(45)
             this.spawnFlyCoins(W / 2, cy + 200, 12)
-            this.showToast('10倍奖励已到账（补发 +45 金币，本关共得 50）！', '', 3200)
+            this.showToast('10倍奖励已到账（本关共得 50 金币）！', '', 3000)
           })
         })
       }
-      this.drawPillText(cx + 24, cy + 244, cw - 48, 46, this.isDaily ? '再来一局' : '下一关 (-2体力)', '#52D938', '#FFFFFF')
-      this.addHit('win_next', cx + 24, cy + 244, cw - 48, 46, () => {
+      this.drawPillText(cx + 22, cy + 246, cw - 44, 46, this.isDaily ? '再来一局' : '下一关 (-2体力)', '#52D938', '#FFFFFF', 18)
+      this.addHit('win_next', cx + 22, cy + 246, cw - 44, 46, () => {
         this.spawnFlyCoins(W / 2, cy + 260, 8)
         if (this.isDaily) {
           this.startLevel(1, true, true)
@@ -1773,7 +1798,7 @@ export class MaomaoCanvasApp {
           this.startLevel(this.player.data.currentLevel, false)
         }
       })
-      this.drawPillText(cx + 24, cy + 302, cw - 48, 40, '返回主页', '#F1F5F9', '#475569')
+      this.drawPillText(cx + 22, cy + 304, cw - 44, 42, '返回主页', '#F1F5F9', '#4E342E', 16)
       this.addHit('win_home', cx + 24, cy + 302, cw - 48, 40, () => {
         this.scene = 'home'
         this.modal = ''
