@@ -8,12 +8,14 @@ import {
   settleLevelVictory,
   type EconomyProfile
 } from '@/core/economyAndState'
+import { grantHintsWithCap, NEW_PLAYER_INITIAL_HINTS } from '@/core/hintAndCapSystem'
 import { getTodayKey } from '@/core/levelLoader'
 import type { CellState } from '@/core/types'
 import { getSeriesProgress, SKINS_24, type SkinSeriesId } from '@/data/skinsCatalog24'
 import type { PlatformAdapter } from './platform'
 
 const STORAGE_KEY = 'maomao_player_v1'
+const TUTORIAL_DONE_KEY = 'maomao_tutorial_done'
 const LEGACY_PET_MAP: Record<string, string> = { dog: 'shiba', rabbit: 'bunny' }
 
 export interface SavedRun {
@@ -49,7 +51,7 @@ const DEFAULT_DATA: PlayerData = {
   clearedCount: 0,
   coins: 50,
   stamina: MAX_STAMINA,
-  hints: 2,
+  hints: NEW_PLAYER_INITIAL_HINTS,
   chestProgress: 0,
   winStreak: 0,
   chargedLevelId: null,
@@ -130,6 +132,26 @@ export class PlayerState {
     return res
   }
 
+  grantHints(amount: number): string | null {
+    const res = grantHintsWithCap(this.data.hints, amount)
+    this.data.hints = res.newHints
+    if (res.convertedCoins > 0) {
+      applyCoinDelta(this.data, res.convertedCoins)
+    }
+    this.save()
+    return res.toastText
+  }
+
+  isOnboardingDone(): boolean {
+    if (this.data.clearedCount > 0) return true
+    const v = this.platform.storageGet<string | number>(TUTORIAL_DONE_KEY, '')
+    return v === '1' || v === 1
+  }
+
+  markOnboardingDone() {
+    this.platform.storageSet(TUTORIAL_DONE_KEY, '1')
+  }
+
   addStamina(delta: number): { changed: number; capped: boolean } {
     const res = applyStaminaDelta(this.data, delta)
     if (this.data.stamina >= MAX_STAMINA) this.data.lastEnergyTs = Date.now()
@@ -174,14 +196,14 @@ export class PlayerState {
     return SKINS_24.filter((s) => !this.data.ownedPets.includes(s.id) && this.data.coins >= s.price).length
   }
 
-  claimSeriesReward(seriesId: SkinSeriesId): boolean {
+  claimSeriesReward(seriesId: SkinSeriesId): { ok: boolean; overflowToast: string | null } {
     const prog = getSeriesProgress(seriesId, this.data.ownedPets, this.data.claimedSeriesRewards)
-    if (!prog.canClaim) return false
+    if (!prog.canClaim) return { ok: false, overflowToast: null }
     this.data.claimedSeriesRewards.push(seriesId)
     applyCoinDelta(this.data, prog.meta.rewardCoins)
-    this.data.hints += prog.meta.rewardHints
+    const overflowToast = this.grantHints(prog.meta.rewardHints)
     this.save()
-    return true
+    return { ok: true, overflowToast }
   }
 
   saveRunProgress(run: SavedRun | null) {
@@ -203,9 +225,16 @@ export class PlayerState {
       this.data.currentLevel = Math.min(500, levelId + 1)
       this.data.clearedCount = Math.max(this.data.clearedCount, levelId)
     }
+    const beforeHints = this.data.hints
     const res = settleLevelVictory(this.data)
+    let overflowToast: string | null = null
+    if (res.chestOpened) {
+      // Re-route the +1 chest hint through grantHintsWithCap (5/5 cap + 30 coin overflow)
+      this.data.hints = beforeHints
+      overflowToast = this.grantHints(1)
+    }
     this.save()
-    return res
+    return { ...res, overflowToast }
   }
 
   buyOrEquipPet(id: string, price: number): boolean {
