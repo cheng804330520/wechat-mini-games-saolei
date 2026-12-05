@@ -1,14 +1,14 @@
 import type { BgTheme, PetSkin, RegionColorToken } from './types'
 
 export const REGION_COLORS: RegionColorToken[] = [
-  { id: 0, name: '青苹果绿', main: '#62DF35', edge: '#3EB218', patternClass: 'pat-diag-45' },
-  { id: 1, name: '柠檬蜜黄', main: '#FFD426', edge: '#DF9F00', patternClass: 'pat-dots' },
-  { id: 2, name: '晴空蓝莓', main: '#38BDF8', edge: '#0284C7', patternClass: 'pat-hlines' },
-  { id: 3, name: '鲜甜蜜桔', main: '#FF8A2B', edge: '#D95B00', patternClass: 'pat-grid' },
-  { id: 4, name: '草莓甜粉', main: '#FF5D8F', edge: '#DB2763', patternClass: 'pat-diag-n45' },
-  { id: 5, name: '香甜葡萄', main: '#A86BFF', edge: '#7C3AED', patternClass: 'pat-vlines' },
-  { id: 6, name: '薄荷冰青', main: '#2DD4BF', edge: '#0D9488', patternClass: 'pat-wave' },
-  { id: 7, name: '樱桃珊瑚', main: '#FF6B57', edge: '#DC3522', patternClass: 'pat-ring' }
+  { id: 0, name: '青苹果绿', main: '#52D938', edge: '#2FA618', patternClass: 'pat-diag-45' },
+  { id: 1, name: '晴空天蓝', main: '#2EB8FF', edge: '#0582CA', patternClass: 'pat-hlines' },
+  { id: 2, name: '柠檬明黄', main: '#FFE02E', edge: '#D4A100', patternClass: 'pat-dots' },
+  { id: 3, name: '薰衣草紫', main: '#A855F7', edge: '#7E22CE', patternClass: 'pat-vlines' },
+  { id: 4, name: '玫瑰品红', main: '#F43F8E', edge: '#BE125D', patternClass: 'pat-diag-n45' },
+  { id: 5, name: '焦糖鲜橙', main: '#FF7A1A', edge: '#C24D00', patternClass: 'pat-grid' },
+  { id: 6, name: '深海松石', main: '#14B8A6', edge: '#0F766E', patternClass: 'pat-wave' },
+  { id: 7, name: '柔雾灰蓝', main: '#8B9BB4', edge: '#5F6F87', patternClass: 'pat-ring' }
 ]
 
 export const PET_SKINS: PetSkin[] = [

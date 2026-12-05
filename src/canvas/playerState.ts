@@ -1,9 +1,17 @@
-import { ENERGY_REGEN_MS, LEVEL_ENERGY_COST, MAX_ENERGY } from '@/core/config'
+import { ENERGY_REGEN_MS, LEVEL_ENERGY_COST, MAX_ENERGY, PET_SKINS } from '@/core/config'
 import { getTodayKey } from '@/core/levelLoader'
+import type { CellState } from '@/core/types'
 import type { PlatformAdapter } from './platform'
 
 const STORAGE_KEY = 'maomao_player_v1'
 const LEGACY_PET_MAP: Record<string, string> = { dog: 'shiba', rabbit: 'bunny' }
+
+export interface SavedRun {
+  levelId: number
+  board: CellState[][]
+  hearts: number
+  elapsedSec: number
+}
 
 export interface PlayerData {
   currentLevel: number
@@ -17,11 +25,14 @@ export interface PlayerData {
   ownedPets: string[]
   mixPets: boolean
   bgTheme: string
-  bgPattern: string
   colorblind: boolean
+  bgmOn: boolean
+  sfxOn: boolean
+  vibrateOn: boolean
   chestProgress: number
   claimedEntryReward: boolean
   dailyRecords: Record<string, number>
+  savedRun: SavedRun | null
 }
 
 const DEFAULT_DATA: PlayerData = {
@@ -36,11 +47,14 @@ const DEFAULT_DATA: PlayerData = {
   ownedPets: ['cat'],
   mixPets: false,
   bgTheme: 'mint',
-  bgPattern: 'dots',
   colorblind: false,
+  bgmOn: true,
+  sfxOn: true,
+  vibrateOn: true,
   chestProgress: 0,
   claimedEntryReward: false,
-  dailyRecords: {}
+  dailyRecords: {},
+  savedRun: null
 }
 
 export class PlayerState {
@@ -56,12 +70,36 @@ export class PlayerState {
     if (merged.clearedCount === 0 && merged.ownedPets.length <= 1 && merged.coins < 50) {
       merged.coins = 50
     }
+    // Strictly clamp stamina to MAX_ENERGY (16)
+    merged.energy = Math.min(MAX_ENERGY, Math.max(0, merged.energy))
     this.data = merged
     this.syncEnergy()
   }
 
   save() {
     this.platform.storageSet(STORAGE_KEY, this.data)
+  }
+
+  clearSave() {
+    this.data = { ...DEFAULT_DATA, lastEnergyTs: Date.now() }
+    this.save()
+  }
+
+  // Single ledger function for all coin changes
+  addCoins(delta: number): number {
+    this.data.coins = Math.max(0, this.data.coins + delta)
+    this.save()
+    return this.data.coins
+  }
+
+  // Single stamina function strictly capped at MAX_ENERGY (16)
+  addStamina(delta: number): number {
+    this.data.energy = Math.min(MAX_ENERGY, Math.max(0, this.data.energy + delta))
+    if (this.data.energy >= MAX_ENERGY) {
+      this.data.lastEnergyTs = Date.now()
+    }
+    this.save()
+    return this.data.energy
   }
 
   syncEnergy() {
@@ -82,9 +120,17 @@ export class PlayerState {
   consumeEnergy(): boolean {
     this.syncEnergy()
     if (this.data.energy < LEVEL_ENERGY_COST) return false
-    this.data.energy -= LEVEL_ENERGY_COST
-    this.save()
+    this.addStamina(-LEVEL_ENERGY_COST)
     return true
+  }
+
+  getUnlockableSkinCount(): number {
+    return PET_SKINS.filter((s) => !this.data.ownedPets.includes(s.id) && this.data.coins >= s.price).length
+  }
+
+  saveRunProgress(run: SavedRun | null) {
+    this.data.savedRun = run
+    this.save()
   }
 
   onWin(levelId: number, isDaily: boolean, sec: number): boolean {
@@ -95,6 +141,7 @@ export class PlayerState {
         this.data.dailyRecords[k] = sec
       }
     } else {
+      this.data.savedRun = null
       if (levelId >= this.data.currentLevel) {
         this.data.currentLevel = Math.min(500, levelId + 1)
         this.data.clearedCount = Math.max(this.data.clearedCount, levelId)
@@ -102,13 +149,12 @@ export class PlayerState {
       this.data.streak += 1
       if (this.data.streak >= 3) {
         this.data.streak = 0
-        this.data.energy = Math.min(MAX_ENERGY + 6, this.data.energy + 2)
+        this.addStamina(2)
         streakBonus = true
       }
       this.data.chestProgress = Math.min(5, this.data.chestProgress + 1)
     }
-    this.data.coins += 5
-    this.save()
+    this.addCoins(5)
     return streakBonus
   }
 
@@ -119,7 +165,7 @@ export class PlayerState {
       return true
     }
     if (this.data.coins < price) return false
-    this.data.coins -= price
+    this.addCoins(-price)
     this.data.ownedPets.push(id)
     this.data.equippedPet = id
     this.save()

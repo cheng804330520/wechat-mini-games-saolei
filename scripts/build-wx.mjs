@@ -23,7 +23,15 @@ await esbuild.build({
 
 fs.writeFileSync(
   path.join(OUT, 'game.json'),
-  JSON.stringify({ deviceOrientation: 'portrait', showStatusBar: false }, null, 2)
+  JSON.stringify(
+    {
+      deviceOrientation: 'portrait',
+      showStatusBar: false,
+      navigationBarTextStyle: 'black'
+    },
+    null,
+    2
+  )
 )
 
 fs.writeFileSync(

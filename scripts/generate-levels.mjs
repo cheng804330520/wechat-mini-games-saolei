@@ -249,9 +249,149 @@ function growRegions(n, solution, rng, options = {}) {
   return regions
 }
 
+// Human Logic Tier Grader (T1..T6): simulates human deduction without guessing
+function gradeLogicTier(regions) {
+  const n = regions.length
+  const state = Array.from({ length: n }, () => new Array(n).fill(0)) // 0=open, 1=X, 2=pet
+  let maxTier = 1
+
+  const placePet = (r, c) => {
+    state[r][c] = 2
+    const reg = regions[r][c]
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < n; j++) {
+        if (i === r && j === c) continue
+        if (state[i][j] === 0) {
+          if (i === r || j === c || regions[i][j] === reg || (Math.abs(i - r) <= 1 && Math.abs(j - c) <= 1)) {
+            state[i][j] = 1
+          }
+        }
+      }
+    }
+  }
+
+  for (let step = 0; step < n * n; step++) {
+    let progress = false
+    // T1: Single remaining open cell in any region, row, or col
+    for (let reg = 0; reg < n; reg++) {
+      const open = []
+      let hasPet = false
+      for (let r = 0; r < n; r++) {
+        for (let c = 0; c < n; c++) {
+          if (regions[r][c] !== reg) continue
+          if (state[r][c] === 2) hasPet = true
+          else if (state[r][c] === 0) open.push([r, c])
+        }
+      }
+      if (!hasPet && open.length === 1) {
+        placePet(open[0][0], open[0][1])
+        progress = true
+        break
+      }
+    }
+    if (progress) continue
+
+    // T2: Single remaining open cell in any row or column
+    for (let r = 0; r < n && !progress; r++) {
+      const open = []
+      let hasPet = false
+      for (let c = 0; c < n; c++) {
+        if (state[r][c] === 2) hasPet = true
+        else if (state[r][c] === 0) open.push([r, c])
+      }
+      if (!hasPet && open.length === 1) {
+        maxTier = Math.max(maxTier, 2)
+        placePet(open[0][0], open[0][1])
+        progress = true
+      }
+    }
+    if (progress) continue
+
+    for (let c = 0; c < n && !progress; c++) {
+      const open = []
+      let hasPet = false
+      for (let r = 0; r < n; r++) {
+        if (state[r][c] === 2) hasPet = true
+        else if (state[r][c] === 0) open.push([r, c])
+      }
+      if (!hasPet && open.length === 1) {
+        maxTier = Math.max(maxTier, 2)
+        placePet(open[0][0], open[0][1])
+        progress = true
+      }
+    }
+    if (progress) continue
+
+    // T3: Region locked in a single row or column -> eliminate other cells in that row/col
+    for (let reg = 0; reg < n && !progress; reg++) {
+      const open = []
+      let hasPet = false
+      for (let r = 0; r < n; r++) {
+        for (let c = 0; c < n; c++) {
+          if (regions[r][c] !== reg) continue
+          if (state[r][c] === 2) hasPet = true
+          else if (state[r][c] === 0) open.push([r, c])
+        }
+      }
+      if (hasPet || open.length < 2) continue
+      const sameRow = open.every(([r]) => r === open[0][0])
+      const sameCol = open.every(([, c]) => c === open[0][1])
+      if (sameRow) {
+        const rr = open[0][0]
+        for (let c = 0; c < n; c++) {
+          if (regions[rr][c] !== reg && state[rr][c] === 0) {
+            state[rr][c] = 1
+            maxTier = Math.max(maxTier, 3)
+            progress = true
+          }
+        }
+      } else if (sameCol) {
+        const cc = open[0][1]
+        for (let r = 0; r < n; r++) {
+          if (regions[r][cc] !== reg && state[r][cc] === 0) {
+            state[r][cc] = 1
+            maxTier = Math.max(maxTier, 3)
+            progress = true
+          }
+        }
+      }
+    }
+    if (progress) continue
+
+    // T4: Shared neighbor elimination (cell adjacent to ALL open cells of a region)
+    for (let reg = 0; reg < n && !progress; reg++) {
+      const open = []
+      let hasPet = false
+      for (let r = 0; r < n; r++) {
+        for (let c = 0; c < n; c++) {
+          if (regions[r][c] !== reg) continue
+          if (state[r][c] === 2) hasPet = true
+          else if (state[r][c] === 0) open.push([r, c])
+        }
+      }
+      if (hasPet || open.length < 2) continue
+      for (let r = 0; r < n; r++) {
+        for (let c = 0; c < n; c++) {
+          if (state[r][c] !== 0 || regions[r][c] === reg) continue
+          if (open.every(([or, oc]) => Math.abs(or - r) <= 1 && Math.abs(oc - c) <= 1)) {
+            state[r][c] = 1
+            maxTier = Math.max(maxTier, 4)
+            progress = true
+          }
+        }
+      }
+    }
+    if (!progress) break
+  }
+
+  let pets = 0
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (state[r][c] === 2) pets++
+  return pets === n ? maxTier : 5
+}
+
 function generateUniqueLevel(id, n, seed, options = {}) {
   let attempt = 0
-  while (attempt < 200) {
+  while (attempt < 400) {
     const curSeed = seed + attempt * 7919
     const rng = mulberry32(curSeed)
     const solution = options.fixedSolution || generatePlacement(n, rng)
@@ -262,11 +402,17 @@ function generateUniqueLevel(id, n, seed, options = {}) {
     }
     const regions = refineToUnique(rawRegions, solution, rng, options)
     if (regions && isAllConnected(regions) && countSolutions(regions, 2) === 1) {
+      const logicTier = gradeLogicTier(regions)
+      if (options.maxTier && logicTier > options.maxTier) {
+        attempt++
+        continue
+      }
       return {
         id,
         size: n,
         seed: curSeed,
         relax: !!options.relax,
+        logicTier,
         regions,
         solution
       }
@@ -325,30 +471,24 @@ function buildLevel4() {
   })
 }
 
-// Wave difficulty curve for levels 1..500
+// Wave difficulty curve for levels 1..500 (strict T1-T2 for L1-15, T3 for L16-40, T4-T5 for L41+)
 function getLevelSpec(id) {
-  if (id === 5) return { size: 5, relax: true, forceSingle: true }
-  if (id === 6) return { size: 7, relax: false, noSingle: true }
-  if (id === 7) return { size: 6, relax: false, noSingle: false }
-  if (id === 8) return { size: 6, relax: true, forceSingle: true }
-  if (id === 9) return { size: 7, relax: false, noSingle: true }
-  if (id === 10) return { size: 8, relax: false, noSingle: true }
-
-  // Every 4th level is a relax breather level (size - 1 or single-cell breakthrough)
+  // Levels 5..15: 4x4 -> 5x5 -> 6x6, strictly maxTier: 2, relax every 3 levels
+  if (id <= 15) {
+    const isRelax = id % 3 === 0
+    if (isRelax) return { size: id <= 9 ? 5 : 5, relax: true, forceSingle: true, maxTier: 2 }
+    return { size: id <= 8 ? 5 : 6, relax: false, forceSingle: true, maxTier: 2 }
+  }
+  // Levels 16..40: 6x6 -> 7x7, maxTier: 3, relax every 3 levels
+  if (id <= 40) {
+    const isRelax = id % 3 === 0
+    if (isRelax) return { size: 6, relax: true, forceSingle: true, maxTier: 2 }
+    return { size: id <= 25 ? 6 : 7, relax: false, maxTier: 3 }
+  }
+  // Levels 41..500: 7x7 -> 8x8, relax every 4 levels
   const isRelax = id % 4 === 0
-  if (id <= 20) {
-    return isRelax
-      ? { size: 6, relax: true, forceSingle: true }
-      : { size: id % 2 === 0 ? 7 : 6, relax: false, noSingle: id >= 12 }
-  }
-  if (id <= 60) {
-    return isRelax
-      ? { size: 6, relax: true, forceSingle: true }
-      : { size: id % 3 === 0 ? 8 : 7, relax: false, noSingle: true }
-  }
-  // 61..500: wave between 7x7 and 8x8 with relax breather every 4 levels
   return isRelax
-    ? { size: 7, relax: true, forceSingle: true }
+    ? { size: 7, relax: true, forceSingle: true, maxTier: 3 }
     : { size: id % 2 === 0 ? 8 : 7, relax: false, noSingle: true }
 }
 

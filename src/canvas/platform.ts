@@ -18,6 +18,7 @@ export interface PlatformAdapter {
   storageGet<T>(key: string, fallback: T): T
   storageSet<T>(key: string, value: T): void
   playBgm(name: 'bgm_home' | 'bgm_play'): void
+  stopBgm(): void
   playSfx(name: string): void
   vibrate(type?: 'light' | 'medium' | 'heavy'): void
   showRewardedAd(scene: string): Promise<boolean>
@@ -146,6 +147,9 @@ export function createH5Platform(): PlatformAdapter {
     playBgm(name: 'bgm_home' | 'bgm_play') {
       audio.playBgm(name)
     },
+    stopBgm() {
+      audio.stopBgm()
+    },
     playSfx(name: string) {
       audio.playSfx(name)
     },
@@ -153,7 +157,7 @@ export function createH5Platform(): PlatformAdapter {
       // no-op on desktop H5
     },
     showRewardedAd() {
-      return new Promise((resolve) => setTimeout(() => resolve(true), 450))
+      return new Promise((resolve) => setTimeout(() => resolve(true), 1500))
     },
     onPointerDown(cb) { downCbs.push(cb) },
     onPointerMove(cb) { moveCbs.push(cb) },
@@ -275,6 +279,18 @@ export function createWechatPlatform(): PlatformAdapter {
         currentBgm = name
       } catch (e) {
         console.error('[WX BGM EXCEPTION]', e)
+      }
+    },
+    stopBgm() {
+      try {
+        if (bgmAudio) {
+          bgmAudio.stop()
+          bgmAudio.destroy()
+          bgmAudio = null
+          currentBgm = ''
+        }
+      } catch {
+        // ignore
       }
     },
     playSfx(name: string) {
