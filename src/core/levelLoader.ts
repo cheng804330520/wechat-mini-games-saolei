@@ -1,33 +1,37 @@
-import pack001 from '@/data/pack_001.json'
+import rawLevels300 from '@/data/levels_300.json'
 import type { LevelData } from './types'
 
-const mainLevels = pack001 as unknown as LevelData[]
-const subPackCache: Record<number, LevelData[]> = {}
+interface RawLevelItem {
+  level: number
+  size: number
+  difficulty: string
+  isBoss: boolean
+  regions: number[][]
+  solution: [number, number][]
+}
+
+const rawList = (rawLevels300 as unknown as { levels: RawLevelItem[] }).levels
+
+export const TOTAL_LEVELS = rawList.length // 300
+
+const allLevels: LevelData[] = rawList.map((item) => ({
+  id: item.level,
+  size: item.size,
+  seed: item.level * 1009,
+  relax: item.difficulty === '轻松' || item.difficulty === '放松',
+  isBoss: !!item.isBoss,
+  difficulty: item.difficulty,
+  regions: item.regions,
+  solution: item.solution
+}))
 
 export function getMainLevelSync(id: number): LevelData | null {
-  const clamped = Math.max(1, Math.min(500, id))
-  if (clamped <= 100) return mainLevels[clamped - 1]
-  return null
+  const clamped = Math.max(1, Math.min(TOTAL_LEVELS, id))
+  return allLevels[clamped - 1] || allLevels[0]
 }
 
 export async function getLevelById(id: number): Promise<LevelData> {
-  const clamped = Math.max(1, Math.min(500, id))
-  if (clamped <= 100) {
-    return mainLevels[clamped - 1]
-  }
-  const packIndex = Math.ceil(clamped / 100) // 2..5
-  if (!subPackCache[packIndex]) {
-    if (packIndex === 2) {
-      subPackCache[2] = (await import('@/subpackages/levels/pack_002.json')).default as unknown as LevelData[]
-    } else if (packIndex === 3) {
-      subPackCache[3] = (await import('@/subpackages/levels/pack_003.json')).default as unknown as LevelData[]
-    } else if (packIndex === 4) {
-      subPackCache[4] = (await import('@/subpackages/levels/pack_004.json')).default as unknown as LevelData[]
-    } else {
-      subPackCache[5] = (await import('@/subpackages/levels/pack_005.json')).default as unknown as LevelData[]
-    }
-  }
-  return subPackCache[packIndex][(clamped - 1) % 100]
+  return getMainLevelSync(id)!
 }
 
 export function getTodayKey(): string {
@@ -41,7 +45,7 @@ export function getTodayKey(): string {
 // Deterministic 7x7 level from YYYYMMDD seed
 export function getDailyLevel(): LevelData {
   const key = Number(getTodayKey())
-  const sevenLevels = mainLevels.filter((lv) => lv.size === 7)
+  const sevenLevels = allLevels.filter((lv) => lv.size === 7)
   const idx = key % sevenLevels.length
-  return sevenLevels[idx]
+  return sevenLevels[idx] || allLevels[0]
 }

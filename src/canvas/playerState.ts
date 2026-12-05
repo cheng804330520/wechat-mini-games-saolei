@@ -9,7 +9,16 @@ import {
   type EconomyProfile
 } from '@/core/economyAndState'
 import { grantHintsWithCap, NEW_PLAYER_INITIAL_HINTS } from '@/core/hintAndCapSystem'
-import { getTodayKey } from '@/core/levelLoader'
+import { getTodayKey, TOTAL_LEVELS } from '@/core/levelLoader'
+import {
+  canCheckinToday,
+  claimDailyCheckin,
+  createDefaultRetentionState,
+  DAILY_FIRST_WIN_COINS,
+  isDailyFirstWinAvailable,
+  markDailyFirstWinClaimed,
+  type RetentionSaveState
+} from '@/core/retentionRewards'
 import type { CellState } from '@/core/types'
 import { getSeriesProgress, SKINS_24, type SkinSeriesId } from '@/data/skinsCatalog24'
 import type { PlatformAdapter } from './platform'
@@ -39,6 +48,7 @@ export interface PlayerData extends EconomyProfile {
   sfxOn: boolean
   vibrateOn: boolean
   dailyRecords: Record<string, number>
+  retention: RetentionSaveState
   savedRun: SavedRun | null
 }
 
@@ -67,6 +77,7 @@ const DEFAULT_DATA: PlayerData = {
   sfxOn: true,
   vibrateOn: true,
   dailyRecords: {},
+  retention: createDefaultRetentionState(),
   savedRun: null
 }
 
@@ -88,6 +99,7 @@ export class PlayerState {
     merged.ownedPets = [...new Set((merged.ownedPets || ['cat']).map((id) => LEGACY_PET_MAP[id] || id))]
     if (!Array.isArray(merged.claimedSeriesRewards)) merged.claimedSeriesRewards = []
     if (!Array.isArray(merged.completedTutorialLevels)) merged.completedTutorialLevels = []
+    if (!merged.retention) merged.retention = createDefaultRetentionState()
     if (merged.clearedCount === 0 && merged.ownedPets.length <= 1 && merged.coins < 50) {
       merged.coins = 50
     }
@@ -211,30 +223,62 @@ export class PlayerState {
     this.save()
   }
 
+  canCheckin(): boolean {
+    return canCheckinToday(this.data.retention)
+  }
+
+  doDailyCheckin(): { claimed: boolean; label: string; overflowToast: string | null } {
+    const res = claimDailyCheckin(this.data.retention)
+    if (!res.claimed || !res.reward) return { claimed: false, label: '', overflowToast: null }
+    this.data.retention = res.nextState
+    applyCoinDelta(this.data, res.reward.coins)
+    let overflowToast: string | null = null
+    if (res.reward.hints > 0) {
+      overflowToast = this.grantHints(res.reward.hints)
+    }
+    this.save()
+    return { claimed: true, label: res.reward.label, overflowToast }
+  }
+
+  consumeDailyFirstWin(): boolean {
+    if (!isDailyFirstWinAvailable(this.data.retention)) return false
+    this.data.retention = markDailyFirstWinClaimed(this.data.retention)
+    applyCoinDelta(this.data, DAILY_FIRST_WIN_COINS)
+    this.save()
+    return true
+  }
+
   onWin(levelId: number, isDaily: boolean, sec: number) {
+    const firstWinToday = this.consumeDailyFirstWin()
     if (isDaily) {
       const k = getTodayKey()
       if (this.data.dailyRecords[k] === undefined || sec < this.data.dailyRecords[k]) {
         this.data.dailyRecords[k] = sec
       }
       this.addCoins(5)
-      return { baseCoins: 5, chestOpened: false, chestDisplay: `${this.data.chestProgress}/5`, streakBonusStamina: 0 }
+      return {
+        baseCoins: 5,
+        chestOpened: false,
+        chestDisplay: `${this.data.chestProgress}/5`,
+        streakBonusStamina: 0,
+        overflowToast: null as string | null,
+        firstWinToday
+      }
     }
     this.data.savedRun = null
     if (levelId >= this.data.currentLevel) {
-      this.data.currentLevel = Math.min(500, levelId + 1)
+      this.data.currentLevel = Math.min(TOTAL_LEVELS, levelId + 1)
       this.data.clearedCount = Math.max(this.data.clearedCount, levelId)
     }
     const beforeHints = this.data.hints
     const res = settleLevelVictory(this.data)
     let overflowToast: string | null = null
     if (res.chestOpened) {
-      // Re-route the +1 chest hint through grantHintsWithCap (5/5 cap + 30 coin overflow)
       this.data.hints = beforeHints
       overflowToast = this.grantHints(1)
     }
     this.save()
-    return { ...res, overflowToast }
+    return { ...res, overflowToast, firstWinToday }
   }
 
   buyOrEquipPet(id: string, price: number): boolean {

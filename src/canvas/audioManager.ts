@@ -14,6 +14,9 @@ export type SfxName =
   | 'pet_pig'
   | 'pet_dog'
   | 'pet_up'
+  | 'reveal_sr'
+  | 'reveal_ssr'
+  | 'reveal_sp'
 
 const BGM_BASE_VOL = 0.28
 const BGM_DUCK_VOL = 0.13
@@ -71,10 +74,12 @@ class HealingAudioManager {
   }
 
   public playBgm(scene: 'home' | 'play') {
-    const file = scene === 'home' ? 'bgm_home.mp3' : 'bgm_play.mp3'
+    const file = 'bgm_lively_96bpm.mp3'
     if (this.currentScene === scene && this.bgmAudio && this.bgmEnabled && this.unlocked) return
     this.currentScene = scene
     if (!this.bgmEnabled || !this.unlocked) return
+    // Keep same lively 96 BPM track playing smoothly across scenes without hard cut
+    if (this.bgmAudio && this.currentVol > 0.02) return
 
     const startNew = () => {
       if (!this.bgmAudio) {
@@ -116,6 +121,9 @@ class HealingAudioManager {
     else if (skin.sfxType === 'pig') sfx = 'pet_pig'
     else sfx = 'pet_up'
     this.playSfx(sfx, true, skin.sfxPitchBase)
+    if (skin.rarity === 'SR') this.playSfx('reveal_sr', true, 1.0)
+    else if (skin.rarity === 'SSR') this.playSfx('reveal_ssr', true, 1.0)
+    else if (skin.rarity === 'SP') this.playSfx('reveal_sp', true, 1.0)
   }
 
   public playSfx(name: SfxName, duckBgm = false, pitchBase = 1.0) {

@@ -5,6 +5,8 @@ export interface LevelData {
   size: number
   seed: number
   relax: boolean
+  isBoss?: boolean
+  difficulty?: string
   regions: number[][]
   solution: [number, number][]
 }

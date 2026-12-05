@@ -1,3 +1,4 @@
+import { JELLY_TILES_10 } from '@/core/jellyTilesAndBounce'
 import { SKINS_24, SKINS_BY_ID } from '@/data/skinsCatalog24'
 import { ensureSkinsSubpackageLoaded } from '@/data/Sprite20Player'
 import type { PlatformAdapter } from './platform'
@@ -5,6 +6,8 @@ import type { PlatformAdapter } from './platform'
 export class AssetStore {
   private thumbs = new Map<string, HTMLImageElement>()
   private sheets20 = new Map<string, HTMLImageElement>()
+  private tilesNormal = new Map<number, HTMLImageElement>()
+  private tilesCb = new Map<number, HTMLImageElement>()
   private loadingSheets = new Set<string>()
   private platform: PlatformAdapter | null = null
   public ready = false
@@ -12,6 +15,26 @@ export class AssetStore {
   async preloadAll(platform: PlatformAdapter): Promise<void> {
     this.platform = platform
     const tasks: Promise<void>[] = []
+
+    // Preload 10 normal + 10 colorblind 3D jelly tile PNGs
+    for (const tile of JELLY_TILES_10) {
+      tasks.push(
+        platform
+          .createImage(tile.normalPng)
+          .then((img) => {
+            this.tilesNormal.set(tile.index, img)
+          })
+          .catch(() => {})
+      )
+      tasks.push(
+        platform
+          .createImage(tile.colorblindPng)
+          .then((img) => {
+            this.tilesCb.set(tile.index, img)
+          })
+          .catch(() => {})
+      )
+    }
 
     // Preload all 24 lightweight PNG thumbs (instant shop open + subpackage fallback)
     for (const skin of SKINS_24) {
@@ -60,6 +83,11 @@ export class AssetStore {
     } finally {
       this.loadingSheets.delete(petId)
     }
+  }
+
+  getJellyTile(regionId: number, colorblind: boolean): HTMLImageElement | undefined {
+    const idx = ((regionId % 10) + 10) % 10
+    return colorblind ? this.tilesCb.get(idx) || this.tilesNormal.get(idx) : this.tilesNormal.get(idx)
   }
 
   getThumb(petId: string): HTMLImageElement | undefined {
