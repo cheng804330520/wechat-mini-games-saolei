@@ -197,3 +197,46 @@ export function drawCloseIcon(ctx: CanvasRenderingContext2D, cx: number, cy: num
   ctx.stroke()
   ctx.restore()
 }
+
+export function drawVolumeIcon(ctx: CanvasRenderingContext2D, cx: number, cy: number, s = 8, muted = false) {
+  ctx.save()
+  ctx.translate(cx, cy)
+  ctx.fillStyle = muted ? '#94A3B8' : '#2FA618'
+  ctx.beginPath()
+  ctx.moveTo(-s * 0.75, -s * 0.35)
+  ctx.lineTo(-s * 0.25, -s * 0.35)
+  ctx.lineTo(s * 0.25, -s * 0.75)
+  ctx.lineTo(s * 0.25, s * 0.75)
+  ctx.lineTo(-s * 0.25, s * 0.35)
+  ctx.lineTo(-s * 0.75, s * 0.35)
+  ctx.closePath()
+  ctx.fill()
+  ctx.strokeStyle = muted ? '#EF4444' : '#2FA618'
+  ctx.lineWidth = 1.8
+  ctx.lineCap = 'round'
+  if (muted) {
+    ctx.beginPath()
+    ctx.moveTo(s * 0.4, -s * 0.35)
+    ctx.lineTo(s * 0.9, s * 0.35)
+    ctx.moveTo(s * 0.9, -s * 0.35)
+    ctx.lineTo(s * 0.4, s * 0.35)
+    ctx.stroke()
+  } else {
+    ctx.beginPath()
+    ctx.arc(s * 0.35, 0, s * 0.38, -0.7, 0.7)
+    ctx.stroke()
+    ctx.beginPath()
+    ctx.arc(s * 0.35, 0, s * 0.68, -0.75, 0.75)
+    ctx.stroke()
+  }
+  ctx.restore()
+}
+
+export function drawPauseIcon(ctx: CanvasRenderingContext2D, cx: number, cy: number, s = 7, color = '#334155') {
+  ctx.save()
+  ctx.translate(cx, cy)
+  ctx.fillStyle = color
+  ctx.fillRect(-s * 0.55, -s * 0.7, s * 0.36, s * 1.4)
+  ctx.fillRect(s * 0.19, -s * 0.7, s * 0.36, s * 1.4)
+  ctx.restore()
+}

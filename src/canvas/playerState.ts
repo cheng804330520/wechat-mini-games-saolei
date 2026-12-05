@@ -1,4 +1,13 @@
-import { ENERGY_REGEN_MS, LEVEL_ENERGY_COST, MAX_ENERGY, PET_SKINS } from '@/core/config'
+import { ENERGY_REGEN_MS, PET_SKINS } from '@/core/config'
+import {
+  applyCoinDelta,
+  applyStaminaDelta,
+  chargeStaminaIfNewRun,
+  DAILY_LOCK_STORAGE_KEY,
+  MAX_STAMINA,
+  settleLevelVictory,
+  type EconomyProfile
+} from '@/core/economyAndState'
 import { getTodayKey } from '@/core/levelLoader'
 import type { CellState } from '@/core/types'
 import type { PlatformAdapter } from './platform'
@@ -13,14 +22,10 @@ export interface SavedRun {
   elapsedSec: number
 }
 
-export interface PlayerData {
+export interface PlayerData extends EconomyProfile {
   currentLevel: number
   clearedCount: number
-  coins: number
-  energy: number
   lastEnergyTs: number
-  streak: number
-  hints: number
   equippedPet: string
   ownedPets: string[]
   mixPets: boolean
@@ -29,20 +34,25 @@ export interface PlayerData {
   bgmOn: boolean
   sfxOn: boolean
   vibrateOn: boolean
-  chestProgress: number
-  claimedEntryReward: boolean
   dailyRecords: Record<string, number>
   savedRun: SavedRun | null
+}
+
+interface DailyLockData {
+  claimedEntryDate?: string
 }
 
 const DEFAULT_DATA: PlayerData = {
   currentLevel: 1,
   clearedCount: 0,
   coins: 50,
-  energy: MAX_ENERGY,
-  lastEnergyTs: Date.now(),
-  streak: 0,
+  stamina: MAX_STAMINA,
   hints: 2,
+  chestProgress: 0,
+  winStreak: 0,
+  chargedLevelId: null,
+  completedTutorialLevels: [],
+  lastEnergyTs: Date.now(),
   equippedPet: 'cat',
   ownedPets: ['cat'],
   mixPets: false,
@@ -51,28 +61,33 @@ const DEFAULT_DATA: PlayerData = {
   bgmOn: true,
   sfxOn: true,
   vibrateOn: true,
-  chestProgress: 0,
-  claimedEntryReward: false,
   dailyRecords: {},
   savedRun: null
 }
 
 export class PlayerState {
   public data: PlayerData
+  private dailyLocks: DailyLockData
   private platform: PlatformAdapter
 
   constructor(platform: PlatformAdapter) {
     this.platform = platform
-    const saved = platform.storageGet<Partial<PlayerData>>(STORAGE_KEY, {})
-    const merged: PlayerData = { ...DEFAULT_DATA, ...saved }
+    const saved = platform.storageGet<Partial<PlayerData> & { energy?: number; streak?: number }>(STORAGE_KEY, {})
+    const merged: PlayerData = {
+      ...DEFAULT_DATA,
+      ...saved,
+      stamina: saved.stamina !== undefined ? saved.stamina : saved.energy !== undefined ? saved.energy : MAX_STAMINA,
+      winStreak: saved.winStreak !== undefined ? saved.winStreak : saved.streak !== undefined ? saved.streak : 0
+    }
     merged.equippedPet = LEGACY_PET_MAP[merged.equippedPet] || merged.equippedPet
     merged.ownedPets = [...new Set((merged.ownedPets || ['cat']).map((id) => LEGACY_PET_MAP[id] || id))]
+    if (!Array.isArray(merged.completedTutorialLevels)) merged.completedTutorialLevels = []
     if (merged.clearedCount === 0 && merged.ownedPets.length <= 1 && merged.coins < 50) {
       merged.coins = 50
     }
-    // Strictly clamp stamina to MAX_ENERGY (16)
-    merged.energy = Math.min(MAX_ENERGY, Math.max(0, merged.energy))
+    merged.stamina = Math.min(MAX_STAMINA, Math.max(0, merged.stamina))
     this.data = merged
+    this.dailyLocks = platform.storageGet<DailyLockData>(DAILY_LOCK_STORAGE_KEY, {})
     this.syncEnergy()
   }
 
@@ -80,30 +95,44 @@ export class PlayerState {
     this.platform.storageSet(STORAGE_KEY, this.data)
   }
 
+  saveDailyLocks() {
+    this.platform.storageSet(DAILY_LOCK_STORAGE_KEY, this.dailyLocks)
+  }
+
+  // Clear save WITHOUT clearing DAILY_LOCK_STORAGE_KEY (anti-farming)
   clearSave() {
     this.data = { ...DEFAULT_DATA, lastEnergyTs: Date.now() }
     this.save()
   }
 
-  // Single ledger function for all coin changes
-  addCoins(delta: number): number {
-    this.data.coins = Math.max(0, this.data.coins + delta)
-    this.save()
-    return this.data.coins
+  isEntryRewardClaimedToday(): boolean {
+    return this.dailyLocks.claimedEntryDate === getTodayKey()
   }
 
-  // Single stamina function strictly capped at MAX_ENERGY (16)
-  addStamina(delta: number): number {
-    this.data.energy = Math.min(MAX_ENERGY, Math.max(0, this.data.energy + delta))
-    if (this.data.energy >= MAX_ENERGY) {
-      this.data.lastEnergyTs = Date.now()
-    }
+  claimEntryRewardToday(): boolean {
+    if (this.isEntryRewardClaimedToday()) return false
+    this.dailyLocks.claimedEntryDate = getTodayKey()
+    this.saveDailyLocks()
+    this.addCoins(30)
+    this.addStamina(4)
+    return true
+  }
+
+  addCoins(delta: number): number {
+    const res = applyCoinDelta(this.data, delta)
     this.save()
-    return this.data.energy
+    return res
+  }
+
+  addStamina(delta: number): { changed: number; capped: boolean } {
+    const res = applyStaminaDelta(this.data, delta)
+    if (this.data.stamina >= MAX_STAMINA) this.data.lastEnergyTs = Date.now()
+    this.save()
+    return res
   }
 
   syncEnergy() {
-    if (this.data.energy >= MAX_ENERGY) {
+    if (this.data.stamina >= MAX_STAMINA) {
       this.data.lastEnergyTs = Date.now()
       return
     }
@@ -111,17 +140,28 @@ export class PlayerState {
     const elapsed = now - this.data.lastEnergyTs
     const gained = Math.floor(elapsed / ENERGY_REGEN_MS)
     if (gained > 0) {
-      this.data.energy = Math.min(MAX_ENERGY, this.data.energy + gained)
+      applyStaminaDelta(this.data, gained)
       this.data.lastEnergyTs = now - (elapsed % ENERGY_REGEN_MS)
       this.save()
     }
   }
 
-  consumeEnergy(): boolean {
+  chargeForLevel(levelId: number): boolean {
     this.syncEnergy()
-    if (this.data.energy < LEVEL_ENERGY_COST) return false
-    this.addStamina(-LEVEL_ENERGY_COST)
-    return true
+    const ok = chargeStaminaIfNewRun(this.data, levelId)
+    if (ok) this.save()
+    return ok
+  }
+
+  markTutorialDone(levelId: number) {
+    if (!this.data.completedTutorialLevels.includes(levelId)) {
+      this.data.completedTutorialLevels.push(levelId)
+      this.save()
+    }
+  }
+
+  isTutorialDone(levelId: number): boolean {
+    return this.data.completedTutorialLevels.includes(levelId)
   }
 
   getUnlockableSkinCount(): number {
@@ -133,29 +173,23 @@ export class PlayerState {
     this.save()
   }
 
-  onWin(levelId: number, isDaily: boolean, sec: number): boolean {
-    let streakBonus = false
+  onWin(levelId: number, isDaily: boolean, sec: number) {
     if (isDaily) {
       const k = getTodayKey()
       if (this.data.dailyRecords[k] === undefined || sec < this.data.dailyRecords[k]) {
         this.data.dailyRecords[k] = sec
       }
-    } else {
-      this.data.savedRun = null
-      if (levelId >= this.data.currentLevel) {
-        this.data.currentLevel = Math.min(500, levelId + 1)
-        this.data.clearedCount = Math.max(this.data.clearedCount, levelId)
-      }
-      this.data.streak += 1
-      if (this.data.streak >= 3) {
-        this.data.streak = 0
-        this.addStamina(2)
-        streakBonus = true
-      }
-      this.data.chestProgress = Math.min(5, this.data.chestProgress + 1)
+      this.addCoins(5)
+      return { baseCoins: 5, chestOpened: false, chestDisplay: `${this.data.chestProgress}/5`, streakBonusStamina: 0 }
     }
-    this.addCoins(5)
-    return streakBonus
+    this.data.savedRun = null
+    if (levelId >= this.data.currentLevel) {
+      this.data.currentLevel = Math.min(500, levelId + 1)
+      this.data.clearedCount = Math.max(this.data.clearedCount, levelId)
+    }
+    const res = settleLevelVictory(this.data)
+    this.save()
+    return res
   }
 
   buyOrEquipPet(id: string, price: number): boolean {

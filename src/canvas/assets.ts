@@ -5,6 +5,7 @@ export type PetFrame = 'idle' | 'blink' | 'act'
 
 export class AssetStore {
   private images = new Map<string, HTMLImageElement>()
+  private sheets = new Map<string, HTMLImageElement>()
   public ready = false
 
   async preloadAll(platform: PlatformAdapter): Promise<void> {
@@ -27,6 +28,15 @@ export class AssetStore {
             .catch(() => {})
         )
       }
+      // 8-frame sprite sheet (960x120, 8 frames of 120x120)
+      tasks.push(
+        platform
+          .createImage(`sprites/sheet_${skin.id}.png`)
+          .then((img) => {
+            this.sheets.set(skin.id, img)
+          })
+          .catch(() => {})
+      )
     }
     await Promise.all(tasks)
     this.ready = true
@@ -37,5 +47,9 @@ export class AssetStore {
       return this.images.get(`${petId}_blink`) || this.images.get(`${petId}_idle`)
     }
     return this.images.get(`${petId}_${frame}`) || this.images.get(`${petId}_idle`)
+  }
+
+  getPetSheet(petId: string): HTMLImageElement | undefined {
+    return this.sheets.get(petId)
   }
 }

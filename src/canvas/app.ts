@@ -1,9 +1,12 @@
-import { BG_THEMES, DOUBLE_TAP_MS, MAX_ENERGY, PET_SKINS, REGION_COLORS } from '@/core/config'
+import { BG_THEMES, DOUBLE_TAP_MS, PET_SKINS } from '@/core/config'
+import { MAX_STAMINA } from '@/core/economyAndState'
 import { GameEngine } from '@/core/gameEngine'
+import { computeLogicalHint, JELLY_PALETTE, type LogicalHintResult } from '@/core/hintEngine'
 import { getDailyLevel, getLevelById, getMainLevelSync } from '@/core/levelLoader'
 import { TutorialEngine } from '@/core/tutorialEngine'
 import type { LevelData, PetSkin } from '@/core/types'
 import { AssetStore } from './assets'
+import { healingAudio } from './audioManager'
 import {
   drawBackArrow,
   drawBoltIcon,
@@ -16,7 +19,9 @@ import {
   drawGiftIcon,
   drawHeartIcon,
   drawPaletteIcon,
-  drawUndoIcon
+  drawPauseIcon,
+  drawUndoIcon,
+  drawVolumeIcon
 } from './icons'
 import type { PlatformAdapter, PointerEventData } from './platform'
 import { PlayerState } from './playerState'
@@ -57,8 +62,21 @@ export class MaomaoCanvasApp {
   private player: PlayerState
 
   private scene: 'home' | 'game' = 'home'
-  private modal: '' | 'skins' | 'buyConfirm' | 'settings' | 'dailyIntro' | 'guide' | 'win' | 'revive' | 'energy' = ''
+  private modal:
+    | ''
+    | 'skins'
+    | 'buyConfirm'
+    | 'settings'
+    | 'dailyIntro'
+    | 'guide'
+    | 'pause'
+    | 'exitConfirm'
+    | 'win'
+    | 'revive'
+    | 'energy' = ''
   private pendingBuySkin: PetSkin | null = null
+  private pendingNextLevel: number | null = null
+  private lastChestDisplay = '0/5'
   private adOverlayText = ''
 
   // Game state
@@ -69,8 +87,7 @@ export class MaomaoCanvasApp {
   private levelStartTs = 0
   private elapsedMs = 0
   private lastFrameTs = 0
-  private hintCell: [number, number] | null = null
-  private hintText = ''
+  private activeHint: LogicalHintResult | null = null
   private spotlightDismissedStep = -1
   private shakeCell = ''
   private shakeUntil = 0
@@ -113,6 +130,8 @@ export class MaomaoCanvasApp {
   constructor(platform: PlatformAdapter) {
     this.p = platform
     this.player = new PlayerState(platform)
+    healingAudio.init(this.player.data.bgmOn, this.player.data.sfxOn, platform.isWechat)
+    healingAudio.playBgm('home')
     this.now = Date.now()
     this.lastFrameTs = this.now
     this.scheduleNextBlink(this.now)
@@ -126,13 +145,15 @@ export class MaomaoCanvasApp {
     this.nextBlinkTs = now + 2200 + Math.random() * 2200
   }
 
-  private playSfx(name: string) {
-    if (this.player.data.sfxOn) this.p.playSfx(name)
-  }
-
-  private playBgm(name: 'bgm_home' | 'bgm_play') {
-    if (this.player.data.bgmOn) this.p.playBgm(name)
-    else this.p.stopBgm()
+  private toggleQuickMute() {
+    const muted = !this.player.data.bgmOn && !this.player.data.sfxOn
+    const next = muted
+    this.player.data.bgmOn = next
+    this.player.data.sfxOn = next
+    this.player.save()
+    healingAudio.setBgmEnabled(next)
+    healingAudio.setSfxEnabled(next)
+    this.showToast(next ? '已开启音乐与音效' : '已一键静音')
   }
 
   private vibrate(type: 'light' | 'medium' | 'heavy' = 'light') {
@@ -199,7 +220,7 @@ export class MaomaoCanvasApp {
         ty: this.p.safeTop + 16
       })
     }
-    this.playSfx('sfx_coin')
+    healingAudio.playSfx('coin')
   }
 
   private async runRewardedAd(scene: string, onSuccess: () => void) {
@@ -233,16 +254,18 @@ export class MaomaoCanvasApp {
 
   private isSpotlightVisible(): boolean {
     if (this.scene !== 'game' || this.modal) return false
-    if (this.hintCell) return true
+    if (this.activeHint) return true
+    if (this.level && this.player.isTutorialDone(this.level.id)) return false
     const tutStep = this.tutorial?.getCurrentStep(this.engine?.board || []) || null
     return !!(tutStep && this.spotlightDismissedStep !== tutStep.stepIndex)
   }
 
   private handleDown(pt: PointerEventData) {
     if (this.adOverlayText) return
+    healingAudio.unlockOnFirstGesture()
     if (!this.bgmStarted) {
       this.bgmStarted = true
-      this.playBgm(this.scene === 'home' ? 'bgm_home' : 'bgm_play')
+      healingAudio.playBgm(this.scene === 'home' ? 'home' : 'play')
     }
 
     // Check top-most UI hit rects first (modals, spotlight buttons, HUD)
@@ -256,14 +279,10 @@ export class MaomaoCanvasApp {
 
     const cell = this.pointToCell(pt)
     if (cell) {
-      // Dismiss spotlight gently when player interacts with board
       if (this.isSpotlightVisible()) {
         const tutStep = this.tutorial?.getCurrentStep(this.engine?.board || []) || null
         if (tutStep) this.spotlightDismissedStep = tutStep.stepIndex
-        if (this.hintCell) {
-          this.hintCell = null
-          this.hintText = ''
-        }
+        if (this.activeHint) this.activeHint = null
       }
       this.isDragging = true
       this.dragMoved = false
@@ -322,9 +341,13 @@ export class MaomaoCanvasApp {
   private applyCellX(r: number, c: number, targetX: boolean, recordSnap: boolean) {
     if (!this.engine) return
     const res = this.engine.setCellX(r, c, targetX, recordSnap)
-    if (res.type === 'marked_x' || res.type === 'erased_x') {
+    if (res.type === 'marked_x') {
       this.vibrate('light')
-      this.playSfx('sfx_x')
+      healingAudio.playSfx('x')
+      this.persistRunIfMain()
+    } else if (res.type === 'erased_x') {
+      this.vibrate('light')
+      healingAudio.playSfx('clear')
       this.persistRunIfMain()
     }
   }
@@ -345,14 +368,12 @@ export class MaomaoCanvasApp {
     const res = this.engine.revealCell(r, c)
     if (res.type === 'revealed_ok' || res.type === 'won') {
       this.vibrate('medium')
-      const skin = PET_SKINS.find((s) => s.id === this.player.data.equippedPet)
-      this.playSfx(skin?.sfx || 'sfx_pet_cat')
+      healingAudio.playPetSfx(this.player.data.equippedPet)
       const key = `${r},${c}`
       this.justRevealedKey = key
       this.justRevealedStart = this.now
-      if (this.hintCell && this.hintCell[0] === r && this.hintCell[1] === c) {
-        this.hintCell = null
-        this.hintText = ''
+      if (this.activeHint && this.activeHint.targetCell[0] === r && this.activeHint.targetCell[1] === c) {
+        this.activeHint = null
       }
       const cx = this.boardRect.x + (c + 0.5) * (this.boardRect.size / this.level.size)
       const cy = this.boardRect.y + (r + 0.5) * (this.boardRect.size / this.level.size)
@@ -360,19 +381,26 @@ export class MaomaoCanvasApp {
       this.persistRunIfMain()
 
       if (res.type === 'won') {
-        this.playSfx('sfx_win')
+        healingAudio.playSfx('win', true)
         this.winGlowStart = this.now
+        this.player.markTutorialDone(this.level.id)
         this.spawnConfetti(this.p.width, this.p.height)
         setTimeout(() => {
           if (!this.level) return
-          const bonus = this.player.onWin(this.level.id, this.isDaily, Math.floor(this.elapsedMs / 1000))
-          if (bonus) this.showToast('3连胜达成！体力 +2 已到账！')
+          const settle = this.player.onWin(this.level.id, this.isDaily, Math.floor(this.elapsedMs / 1000))
+          this.lastChestDisplay = settle.chestDisplay
+          if (settle.chestOpened) {
+            this.spawnFlyCoins(this.p.width / 2, this.p.height * 0.45, 12)
+            this.showToast('5关宝箱已开启！+30金币 +1提示 已到账！', '', 3500)
+          } else if (settle.streakBonusStamina > 0) {
+            this.showToast(`3连胜达成！体力 +${settle.streakBonusStamina} 已到账！`)
+          }
           this.modal = 'win'
         }, 950)
       }
     } else if (res.type === 'revealed_err') {
       this.vibrate('heavy')
-      this.playSfx('sfx_err')
+      healingAudio.playSfx('err')
       this.shakeCell = `${r},${c}`
       this.shakeUntil = this.now + 340
       this.showToast('这里没有宠物哦！（红心 -1）')
@@ -384,17 +412,20 @@ export class MaomaoCanvasApp {
   }
 
   private async startLevel(lvId: number, daily = false, forceReset = false) {
-    // Resume saved run on same level without re-consuming stamina or resetting board
     const saved = !daily && !forceReset ? this.player.data.savedRun : null
     const resuming = !!(saved && saved.levelId === lvId)
 
-    if (!daily && !resuming && !this.player.consumeEnergy()) {
+    if (forceReset && !daily) {
+      this.player.data.chargedLevelId = null
+      this.player.saveRunProgress(null)
+    }
+
+    if (!daily && !resuming && !this.player.chargeForLevel(lvId)) {
+      this.pendingNextLevel = lvId
       this.modal = 'energy'
       return
     }
-    if (forceReset && !daily) {
-      this.player.saveRunProgress(null)
-    }
+    this.pendingNextLevel = null
 
     this.isDaily = daily
     const lv = daily ? getDailyLevel() : getMainLevelSync(lvId) || (await getLevelById(lvId))
@@ -407,19 +438,18 @@ export class MaomaoCanvasApp {
     } else {
       this.elapsedMs = 0
     }
-    this.tutorial = daily ? null : new TutorialEngine(lv)
+    this.tutorial = daily || this.player.isTutorialDone(lv.id) ? null : new TutorialEngine(lv)
     this.spotlightDismissedStep = -1
     this.levelStartTs = this.now
-    this.hintCell = null
-    this.hintText = ''
+    this.activeHint = null
     this.winGlowStart = 0
     this.claimed10x = false
     this.justRevealedKey = ''
     this.justRevealedStart = 0
     this.modal = ''
     this.scene = 'game'
-    this.playBgm('bgm_play')
-    this.playSfx('sfx_deal')
+    healingAudio.playBgm('play')
+    healingAudio.playSfx('deal')
   }
 
   private loop() {
@@ -492,19 +522,19 @@ export class MaomaoCanvasApp {
     extraRot = 0
   ) {
     const ctx = this.p.ctx
+    const sheet = this.assets.getPetSheet(petId)
     const isBlink = this.now < this.blinkEndTs && !acting
-    const img = this.assets.getPetImage(petId, acting ? 'act' : isBlink ? 'blink' : 'idle')
-    if (!img) return
+
     ctx.save()
     let dy = 0
     let sx = 1
     let sy = 1
     let rot = extraRot
     if (acting) {
-      rot = -0.07
-      sx = 1.04
-      sy = 0.97
-      dy = -3
+      rot = -0.05
+      sx = 1.03
+      sy = 0.98
+      dy = -2
     } else if (breathing) {
       const wave = Math.sin(this.now / 420)
       dy = wave * -3
@@ -514,7 +544,22 @@ export class MaomaoCanvasApp {
     ctx.translate(cx + extraDx, cy + dy)
     ctx.rotate(rot)
     ctx.scale(sx, sy)
-    ctx.drawImage(img, -size / 2, -size / 2, size, size)
+
+    if (sheet && sheet.width >= 960) {
+      // 8-frame sprite sheet at 14 FPS (70ms/frame): 960x120 -> 120x120 per frame
+      let frame = 0
+      if (acting) {
+        frame = Math.floor(this.now / 70) % 8
+      } else if (isBlink) {
+        const blinkSeq = [0, 1, 2, 1, 0]
+        const elapsed = Math.max(0, 145 - (this.blinkEndTs - this.now))
+        frame = blinkSeq[Math.min(4, Math.floor((elapsed / 145) * 5))]
+      }
+      ctx.drawImage(sheet, frame * 120, 0, 120, 120, -size / 2, -size / 2, size, size)
+    } else {
+      const img = this.assets.getPetImage(petId, acting ? 'act' : isBlink ? 'blink' : 'idle')
+      if (img) ctx.drawImage(img, -size / 2, -size / 2, size, size)
+    }
     ctx.restore()
   }
 
@@ -760,7 +805,7 @@ export class MaomaoCanvasApp {
     this.drawPillBg(142, top, 98, 32)
     drawBoltIcon(ctx, 158, top + 16, 8)
     ctx.fillStyle = '#2C3E50'
-    ctx.fillText(`${this.player.data.energy}/${MAX_ENERGY}`, 170, top + 16)
+    ctx.fillText(`${this.player.data.stamina}/${MAX_STAMINA}`, 170, top + 16)
     ctx.fillStyle = '#52D938'
     ctx.beginPath()
     ctx.arc(227, top + 16, 8.5, 0, Math.PI * 2)
@@ -769,7 +814,19 @@ export class MaomaoCanvasApp {
     ctx.font = '900 13px sans-serif'
     ctx.textAlign = 'center'
     ctx.fillText('+', 227, top + 16.5)
-    this.addHit('energy_top', 142, top, 98, 32, () => { this.modal = 'energy' })
+    this.addHit('energy_top', 142, top, 98, 32, () => {
+      if (this.player.data.stamina >= MAX_STAMINA) {
+        this.showToast('体力已满（16/16），无需补充哦~')
+        return
+      }
+      this.pendingNextLevel = null
+      this.modal = 'energy'
+    })
+
+    // Quick mute/volume toggle on home top bar
+    this.drawPillBg(246, top, 34, 32)
+    drawVolumeIcon(ctx, 263, top + 16, 8, !this.player.data.bgmOn && !this.player.data.sfxOn)
+    this.addHit('home_mute', 246, top, 34, 32, () => this.toggleQuickMute())
 
     // Side jelly buttons
     const sideY = top + 72
@@ -792,10 +849,7 @@ export class MaomaoCanvasApp {
       '#FF7A1A',
       '#C24D00',
       () => {
-        if (!this.player.data.claimedEntryReward) {
-          this.player.data.claimedEntryReward = true
-          this.player.addCoins(30)
-          this.player.addStamina(4)
+        if (this.player.claimEntryRewardToday()) {
           this.spawnFlyCoins(W / 2, H / 2, 10)
           this.showToast('入口有奖 +30金币 +4体力 已到账！')
         } else {
@@ -824,7 +878,7 @@ export class MaomaoCanvasApp {
 
     // Center streak badge
     const cy = H * 0.45
-    this.drawPillText(W / 2 - 96, cy - 172, 192, 28, `连胜 ${this.player.data.streak}/3 送体力 +2`, 'rgba(255,255,255,0.92)', '#C24D00')
+    this.drawPillText(W / 2 - 96, cy - 172, 192, 28, `连胜 ${this.player.data.winStreak % 3}/3 送体力 +2`, 'rgba(255,255,255,0.92)', '#C24D00')
 
     // 3-color title
     ctx.save()
@@ -855,7 +909,7 @@ export class MaomaoCanvasApp {
     this.addHit('hero_pet', W / 2 - 75, cy - 75, 150, 150, () => {
       this.heroActUntil = this.now + 900
       this.spawnStarBurst(W / 2, cy - 20, 8)
-      this.playSfx('sfx_pet_cat')
+      healingAudio.playPetSfx(this.player.data.equippedPet)
     })
 
     // Main candy green CTA button
@@ -891,22 +945,31 @@ export class MaomaoCanvasApp {
     const ctx = this.p.ctx
     const top = this.p.safeTop
 
-    // Top HUD (pure vector icons, zero Emoji)
-    this.drawPillBg(14, top, 36, 32)
-    drawBackArrow(ctx, 32, top + 16, 7)
-    this.addHit('back_home', 14, top, 36, 32, () => {
-      this.persistRunIfMain()
-      this.scene = 'home'
-      this.modal = ''
-      this.playBgm('bgm_home')
+    // Top HUD: Back (with exit confirm) + Level + Hearts + Pause + Quick Mute
+    this.drawPillBg(12, top, 34, 32)
+    drawBackArrow(ctx, 29, top + 16, 7)
+    this.addHit('back_home', 12, top, 34, 32, () => {
+      healingAudio.playSfx('click')
+      this.modal = 'exitConfirm'
     })
 
     const title = this.isDaily ? '每日挑战 7×7' : `第 ${this.level.id} 关${this.level.relax ? ' · 轻松' : ''}`
-    this.drawPillText(56, top, 118, 32, title)
+    this.drawPillText(52, top, 110, 32, title)
 
-    this.drawPillBg(180, top, 66, 32)
-    drawHeartIcon(ctx, 200, top + 16, 7.5, this.engine.hearts >= 1)
-    drawHeartIcon(ctx, 226, top + 16, 7.5, this.engine.hearts >= 2)
+    this.drawPillBg(168, top, 60, 32)
+    drawHeartIcon(ctx, 186, top + 16, 7, this.engine.hearts >= 1)
+    drawHeartIcon(ctx, 210, top + 16, 7, this.engine.hearts >= 2)
+
+    this.drawPillBg(234, top, 34, 32)
+    drawPauseIcon(ctx, 251, top + 16, 7)
+    this.addHit('game_pause', 234, top, 34, 32, () => {
+      healingAudio.playSfx('click')
+      this.modal = 'pause'
+    })
+
+    this.drawPillBg(274, top, 34, 32)
+    drawVolumeIcon(ctx, 291, top + 16, 8, !this.player.data.bgmOn && !this.player.data.sfxOn)
+    this.addHit('game_mute', 274, top, 34, 32, () => this.toggleQuickMute())
 
     // Sub status
     const subY = top + 40
@@ -999,8 +1062,8 @@ export class MaomaoCanvasApp {
         const delay = (r + c) * 30
         const prog = Math.min(1, Math.max(0, (elapsedDeal - delay) / 230))
         const scale = 0.35 + 0.65 * prog
-        const reg = this.level.regions[r][c] % REGION_COLORS.length
-        const token = REGION_COLORS[reg]
+        const reg = this.level.regions[r][c] % JELLY_PALETTE.length
+        const token = JELLY_PALETTE[reg]
         let cx = this.boardRect.x + c * (cellSize + gap)
         const cy = this.boardRect.y + r * (cellSize + gap)
         const key = `${r},${c}`
@@ -1015,16 +1078,28 @@ export class MaomaoCanvasApp {
         ctx.globalAlpha = prog
 
         // Bottom 4px 3D edge
-        this.roundRect(-cellSize / 2, -cellSize / 2 + 4, cellSize, cellSize - 4, 10)
-        ctx.fillStyle = token.edge
+        this.roundRect(-cellSize / 2, -cellSize / 2 + 4, cellSize, cellSize - 4, 12)
+        ctx.fillStyle = token.border
         ctx.fill()
         // Main jelly face
-        this.roundRect(-cellSize / 2, -cellSize / 2, cellSize, cellSize - 4, 10)
-        ctx.fillStyle = token.main
+        this.roundRect(-cellSize / 2, -cellSize / 2, cellSize, cellSize - 4, 12)
+        ctx.fillStyle = token.bg
         ctx.fill()
-        // Top gloss arc
-        this.roundRect(-cellSize * 0.4, -cellSize / 2 + 3, cellSize * 0.8, cellSize * 0.24, 6)
-        ctx.fillStyle = 'rgba(255,255,255,0.44)'
+        // Soft top-left radial oval polish gloss (jellyTileStyles.scss)
+        const gloss = ctx.createRadialGradient(
+          -cellSize * 0.22,
+          -cellSize * 0.26,
+          1,
+          -cellSize * 0.22,
+          -cellSize * 0.26,
+          cellSize * 0.36
+        )
+        gloss.addColorStop(0, 'rgba(255,255,255,0.68)')
+        gloss.addColorStop(0.6, 'rgba(255,255,255,0.18)')
+        gloss.addColorStop(1, 'rgba(255,255,255,0)')
+        ctx.fillStyle = gloss
+        ctx.beginPath()
+        ctx.ellipse(-cellSize * 0.22, -cellSize * 0.26, cellSize * 0.24, cellSize * 0.14, -0.35, 0, Math.PI * 2)
         ctx.fill()
 
         // 2px crisp white separator between different regions
@@ -1145,16 +1220,16 @@ export class MaomaoCanvasApp {
   }
 
   private triggerHint() {
-    if (!this.engine) return
-    const h = this.engine.getHint()
+    if (!this.engine || !this.level) return
+    const h = computeLogicalHint(this.level.regions, this.level.solution, this.engine.board)
     if (h) {
-      this.hintCell = h.cell
-      this.hintText = h.reason
+      this.activeHint = h
+      healingAudio.playSfx('hint', true)
       this.vibrate('light')
     }
   }
 
-  // Full-screen Spotlight overlay for both tutorial & hint
+  // Full-screen Spotlight overlay for both tutorial & logical hint
   private renderSpotlight(W: number, H: number) {
     if (!this.level || !this.engine) return
     const ctx = this.p.ctx
@@ -1163,10 +1238,10 @@ export class MaomaoCanvasApp {
     let targetCells: [number, number][] = []
     let bubbleText = ''
     let stepTitle = ''
-    if (this.hintCell) {
-      targetCells = [this.hintCell]
-      bubbleText = this.hintText
-      stepTitle = '推理提示'
+    if (this.activeHint) {
+      targetCells = [this.activeHint.targetCell, ...this.activeHint.highlightCells]
+      bubbleText = this.activeHint.reason
+      stepTitle = this.activeHint.title
     } else if (tutStep) {
       targetCells = [...tutStep.highlightCells, ...(tutStep.dashedCells || [])]
       bubbleText = tutStep.text
@@ -1256,9 +1331,8 @@ export class MaomaoCanvasApp {
     const okY = bty + bh - 30
     this.drawPillText(okX, okY, okW, 24, '知道了', '#52D938', '#FFFFFF')
     this.addHit('spotlight_ok', okX, okY, okW, 24, () => {
-      if (this.hintCell) {
-        this.hintCell = null
-        this.hintText = ''
+      if (this.activeHint) {
+        this.activeHint = null
       } else if (tutStep) {
         this.spotlightDismissedStep = tutStep.stepIndex
       }
@@ -1335,7 +1409,7 @@ export class MaomaoCanvasApp {
         this.addHit(`skin_${skin.id}`, ix, iy, itemW, 102, () => {
           if (owned) {
             this.player.buyOrEquipPet(skin.id, skin.price)
-            this.playSfx('sfx_coin')
+            healingAudio.playSfx('coin')
           } else {
             this.pendingBuySkin = skin
             this.modal = 'buyConfirm'
@@ -1374,7 +1448,7 @@ export class MaomaoCanvasApp {
       this.drawPillText(cx + 24, cy + 224, cw - 48, 44, `确认解锁 (-${sk.price} 金币)`, '#52D938', '#FFFFFF')
       this.addHit('buy_ok', cx + 24, cy + 224, cw - 48, 44, () => {
         if (this.player.buyOrEquipPet(sk.id, sk.price)) {
-          this.playSfx('sfx_coin')
+          healingAudio.playSfx('coin')
           this.showToast(`已解锁并装备「${sk.name}」！`)
           this.pendingBuySkin = null
           this.modal = 'skins'
@@ -1397,7 +1471,7 @@ export class MaomaoCanvasApp {
           toggle: () => {
             this.player.data.bgmOn = !this.player.data.bgmOn
             this.player.save()
-            this.playBgm(this.scene === 'home' ? 'bgm_home' : 'bgm_play')
+            healingAudio.setBgmEnabled(this.player.data.bgmOn)
           }
         },
         {
@@ -1406,6 +1480,7 @@ export class MaomaoCanvasApp {
           toggle: () => {
             this.player.data.sfxOn = !this.player.data.sfxOn
             this.player.save()
+            healingAudio.setSfxEnabled(this.player.data.sfxOn)
           }
         },
         {
@@ -1473,7 +1548,7 @@ export class MaomaoCanvasApp {
       ctx.fillText(`第 ${this.level?.id} 关 通关！`, W / 2, cy + 138)
       ctx.font = '600 12px sans-serif'
       ctx.fillStyle = '#475569'
-      ctx.fillText(`基础奖励 +5金币 · 满5关领 30金币 + 1提示 (${this.player.data.chestProgress}/5)`, W / 2, cy + 166)
+      ctx.fillText(`基础奖励 +5金币 · 满5关领 30金币 + 1提示 (${this.lastChestDisplay})`, W / 2, cy + 166)
 
       if (!this.claimed10x) {
         this.drawPillText(cx + 24, cy + 192, cw - 48, 44, '看视频领 10 倍奖励 (+50金币)', '#FF7A1A', '#FFFFFF')
@@ -1482,7 +1557,7 @@ export class MaomaoCanvasApp {
             this.claimed10x = true
             this.player.addCoins(50)
             this.spawnFlyCoins(W / 2, cy + 200, 12)
-            this.showToast('10倍奖励 +50金币 已到账！')
+            this.showToast('10倍奖励 +50 金币已到账！')
           })
         })
       }
@@ -1492,7 +1567,7 @@ export class MaomaoCanvasApp {
         if (this.isDaily) {
           this.scene = 'home'
           this.modal = ''
-          this.playBgm('bgm_home')
+          healingAudio.playBgm('home')
         } else {
           this.startLevel(this.player.data.currentLevel, false)
         }
@@ -1513,23 +1588,69 @@ export class MaomaoCanvasApp {
       })
       this.drawPillText(cx + 24, cy + 212, cw - 48, 44, '断连胜重玩本关 (-2体力)', '#E2E8F0', '#475569')
       this.addHit('revive_restart', cx + 24, cy + 212, cw - 48, 44, () => {
-        this.player.data.streak = 0
+        this.player.data.winStreak = 0
         this.player.save()
         if (this.level) this.startLevel(this.level.id, this.isDaily, true)
       })
     } else if (this.modal === 'energy') {
+      const isFull = this.player.data.stamina >= MAX_STAMINA
       ctx.font = '900 20px sans-serif'
       ctx.fillText('补充体力', W / 2, cy + 62)
       ctx.font = '600 13px sans-serif'
       ctx.fillStyle = '#475569'
-      ctx.fillText('每5分钟恢复1点（上限16），连胜3关额外送+2', W / 2, cy + 112)
-      this.drawPillText(cx + 24, cy + 172, cw - 48, 46, '看视频领体力 (+6)', '#FF7A1A', '#FFFFFF')
+      ctx.fillText(`当前 ${this.player.data.stamina}/${MAX_STAMINA} · 每5分钟恢复1点（上限16）`, W / 2, cy + 112)
+      this.drawPillText(
+        cx + 24,
+        cy + 172,
+        cw - 48,
+        46,
+        isFull ? '体力已满（16/16）' : '看视频领体力 (+6)',
+        isFull ? '#CBD5E1' : '#FF7A1A',
+        '#FFFFFF'
+      )
       this.addHit('energy_ad', cx + 24, cy + 172, cw - 48, 46, () => {
+        if (isFull) return
         this.runRewardedAd('energy', () => {
           this.player.addStamina(6)
+          const targetLv = this.pendingNextLevel
+          this.pendingNextLevel = null
           this.modal = ''
-          this.showToast('体力已补充（上限 16）！')
+          this.showToast('体力已补充！')
+          if (targetLv !== null) {
+            this.startLevel(targetLv, false)
+          }
         })
+      })
+    } else if (this.modal === 'pause') {
+      ctx.font = '900 20px sans-serif'
+      ctx.fillText('游戏已暂停', W / 2, cy + 54)
+      ctx.font = '600 13px sans-serif'
+      ctx.fillStyle = '#475569'
+      ctx.fillText('计时器已暂停，随时可以继续推理~', W / 2, cy + 96)
+      this.drawPillText(cx + 24, cy + 140, cw - 48, 46, '继续游戏', '#52D938', '#FFFFFF')
+      this.addHit('pause_resume', cx + 24, cy + 140, cw - 48, 46, () => { this.modal = '' })
+      this.drawPillText(cx + 24, cy + 200, cw - 48, 44, '返回主页（保留进度）', '#F1F5F9', '#475569')
+      this.addHit('pause_home', cx + 24, cy + 200, cw - 48, 44, () => {
+        this.persistRunIfMain()
+        this.scene = 'home'
+        this.modal = ''
+        healingAudio.playBgm('home')
+      })
+    } else if (this.modal === 'exitConfirm') {
+      ctx.font = '900 20px sans-serif'
+      ctx.fillText('确认退出本关？', W / 2, cy + 54)
+      ctx.font = '600 13px sans-serif'
+      ctx.fillStyle = '#475569'
+      ctx.fillText('中途退出不退还体力，但会保留当前棋盘进度', W / 2, cy + 98)
+      ctx.fillText('下次进入本关可免费断点续玩', W / 2, cy + 124)
+      this.drawPillText(cx + 24, cy + 168, cw - 48, 44, '继续游玩', '#52D938', '#FFFFFF')
+      this.addHit('exit_stay', cx + 24, cy + 168, cw - 48, 44, () => { this.modal = '' })
+      this.drawPillText(cx + 24, cy + 224, cw - 48, 42, '确认返回主页', '#F1F5F9', '#64748B')
+      this.addHit('exit_confirm', cx + 24, cy + 224, cw - 48, 42, () => {
+        this.persistRunIfMain()
+        this.scene = 'home'
+        this.modal = ''
+        healingAudio.playBgm('home')
       })
     } else if (this.modal === 'guide') {
       ctx.font = '900 18px sans-serif'
