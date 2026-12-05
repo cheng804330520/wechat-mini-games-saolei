@@ -8,6 +8,7 @@ export class AssetStore {
   private sheets20 = new Map<string, HTMLImageElement>()
   private tilesNormal = new Map<number, HTMLImageElement>()
   private tilesCb = new Map<number, HTMLImageElement>()
+  private uiImages = new Map<string, HTMLImageElement>()
   private loadingSheets = new Set<string>()
   private platform: PlatformAdapter | null = null
   public ready = false
@@ -15,6 +16,19 @@ export class AssetStore {
   async preloadAll(platform: PlatformAdapter): Promise<void> {
     this.platform = platform
     const tasks: Promise<void>[] = []
+
+    // Preload 3D Home Logo + 5 Side Capsule Icons
+    const uiKeys = ['logo_maomao', 'icon_skin', 'icon_gift', 'icon_checkin', 'icon_daily', 'icon_tutorial']
+    for (const k of uiKeys) {
+      tasks.push(
+        platform
+          .createImage(`assets/ui/${k}.png`)
+          .then((img) => {
+            this.uiImages.set(k, img)
+          })
+          .catch(() => {})
+      )
+    }
 
     // Preload 10 normal + 10 colorblind 3D jelly tile PNGs
     for (const tile of JELLY_TILES_10) {
@@ -83,6 +97,10 @@ export class AssetStore {
     } finally {
       this.loadingSheets.delete(petId)
     }
+  }
+
+  getUiImage(key: string): HTMLImageElement | undefined {
+    return this.uiImages.get(key)
   }
 
   getJellyTile(regionId: number, colorblind: boolean): HTMLImageElement | undefined {

@@ -1,0 +1,68 @@
+/**
+ * 《猫猫藏哪啦》首页商业级 3D 胶囊侧边按钮 + 暖橙金糖果主按钮 + 引导防遮挡微调样式
+ */
+
+/* 1. 竞品同款：纯白立体云朵侧边大胶囊按钮（取代单调纯色方块） */
+.home-side-capsule {
+  width: 72px;
+  padding: 7px 4px 6px;
+  border-radius: 20px;
+  background: linear-gradient(180deg, #FFFFFF 0%, #F7FBFF 100%);
+  border: 2.5px solid #E3EEF8;
+  box-shadow: 0 4px 0 #CFDDE9, 0 8px 16px rgba(45, 75, 110, 0.12);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+.home-side-capsule:active {
+  transform: translateY(3px) scale(0.96);
+  box-shadow: 0 1px 0 #CFDDE9;
+}
+.home-side-capsule img.side-icon {
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.14));
+}
+.home-side-capsule .side-label {
+  font-size: 13px;
+  font-weight: 800;
+  color: #2B4C7E;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+/* 2. 首页 3D 美术 Logo 轻盈呼吸浮动画 */
+.home-logo-img {
+  width: min(82%, 310px);
+  height: auto;
+  display: block;
+  margin: 0 auto;
+  filter: drop-shadow(0 6px 12px rgba(95, 58, 25, 0.16));
+  animation: logoFloat 3.2s ease-in-out infinite;
+}
+@keyframes logoFloat {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-4px) scale(1.015); }
+}
+
+/* 3. 饱满 3D 暖橙金糖果大按钮（「继续第 X 关」） */
+.home-cta-candy {
+  background: linear-gradient(180deg, #FFB74D 0%, #FF8A2B 52%, #F56B1D 100%);
+  border: 3px solid #FFF8E7;
+  border-radius: 999px;
+  box-shadow: 0 6px 0 #C84B0E, 0 12px 24px rgba(245, 107, 29, 0.34);
+  color: #FFFFFF;
+  font-size: 20px;
+  font-weight: 800;
+  text-shadow: 0 2px 0 rgba(160, 52, 6, 0.45);
+}
+
+/* 4. 教学步骤 1（位于第 1 行）“再点一下！”气泡改为朝下弹出，绝不被顶部主引导气泡遮挡 */
+.maomao-tap-again-pill.pos-bottom {
+  top: auto !important;
+  bottom: -28px !important;
+}

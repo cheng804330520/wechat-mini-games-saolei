@@ -65,6 +65,7 @@ fs.cpSync(path.join(ROOT, 'src', 'static', 'audio'), path.join(OUT, 'static', 'a
 fs.cpSync(path.join(ROOT, 'src', 'static', 'assets', 'main_pkg'), path.join(OUT, 'assets', 'main_pkg'), { recursive: true })
 fs.cpSync(path.join(ROOT, 'src', 'static', 'assets', 'thumbs'), path.join(OUT, 'assets', 'thumbs'), { recursive: true })
 fs.cpSync(path.join(ROOT, 'src', 'static', 'assets', 'tiles'), path.join(OUT, 'assets', 'tiles'), { recursive: true })
+fs.cpSync(path.join(ROOT, 'src', 'static', 'assets', 'ui'), path.join(OUT, 'assets', 'ui'), { recursive: true })
 fs.mkdirSync(path.join(OUT, 'assets', 'fonts'), { recursive: true })
 fs.copyFileSync(
   path.join(ROOT, 'src', 'static', 'assets', 'fonts', 'maomao_kuaile_subset.ttf'),

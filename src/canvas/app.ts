@@ -416,7 +416,7 @@ export class MaomaoCanvasApp {
       const now = Date.now()
       const isDoubleTapStep =
         this.onboardingStep === 'STEP1_DOUBLE_TAP_SINGLE' || this.onboardingStep === 'STEP5_DOUBLE_TAP_LAST_RED'
-      const doubleTapWindow = isDoubleTapStep ? 1200 : 320
+      const doubleTapWindow = isDoubleTapStep ? 1200 : this.onboardingStep === 'STEP6_FREE_FINISH_TWO' ? 480 : 320
       if (key === this.lastTapKey && now - this.lastTapTs <= doubleTapWindow) {
         this.lastTapKey = ''
         this.lastTapTs = 0
@@ -647,7 +647,7 @@ export class MaomaoCanvasApp {
     this.lastFrameTs = ts
     this.now = ts
     try {
-      if (this.scene === 'game' && !this.modal && !this.adOverlayText && this.winGlowStart === 0) {
+      if (this.scene === 'game' && !this.modal && !this.adOverlayText && this.winGlowStart === 0 && this.onboardingStep === 'DONE') {
         this.elapsedMs += dt
       }
       this.heroSprite.update(dt)
@@ -998,7 +998,7 @@ export class MaomaoCanvasApp {
       const tw = Math.min(maxW, Math.max(120, longest + padX * 2))
       const th = showLines.length > 1 ? 46 : 32
       const tx = (W - tw) / 2
-      const ty = Math.max(74, this.p.safeTop + 56)
+      const ty = this.scene === 'game' ? H - 112 - th : Math.max(74, this.p.safeTop + 56)
       this.roundRect(tx, ty, tw, th, 16)
       ctx.fillStyle = 'rgba(15, 23, 42, 0.94)'
       ctx.fill()
@@ -1059,16 +1059,61 @@ export class MaomaoCanvasApp {
     drawVolumeIcon(ctx, 271, top + 17, 8.5, !this.player.data.bgmOn && !this.player.data.sfxOn)
     this.addHit('home_mute', 254, top, 34, 34, () => this.toggleQuickMute())
 
-    // Side jelly buttons
-    const sideY = top + 72
+    // 5 Pure-White 3D Cloud Capsule Side Buttons with Custom 3D PNG Icons
+    const drawCloudCapsule = (
+      x: number,
+      y: number,
+      iconKey: string,
+      label: string,
+      onTap: () => void,
+      badge?: string
+    ) => {
+      const w = 70
+      const h = 70
+      // 3D bottom shadow lip
+      this.roundRect(x, y + 4, w, h, 20)
+      ctx.fillStyle = '#CFDDE9'
+      ctx.fill()
+      // Pure-white cloud gradient card
+      this.roundRect(x, y, w, h, 20)
+      const gCap = ctx.createLinearGradient(x, y, x, y + h)
+      gCap.addColorStop(0, '#FFFFFF')
+      gCap.addColorStop(1, '#F7FBFF')
+      ctx.fillStyle = gCap
+      ctx.fill()
+      ctx.strokeStyle = '#E3EEF8'
+      ctx.lineWidth = 2.5
+      ctx.stroke()
+
+      const img = this.assets.getUiImage(iconKey)
+      if (img) {
+        ctx.drawImage(img, x + (w - 40) / 2, y + 6, 40, 40)
+      }
+      ctx.fillStyle = '#2B4C7E'
+      ctx.font = this.fBody(13, 800)
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(label, x + w / 2, y + 57)
+
+      if (badge) {
+        ctx.fillStyle = '#EF4444'
+        ctx.beginPath()
+        ctx.arc(x + w - 4, y + 4, 9, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.fillStyle = '#FFFFFF'
+        ctx.font = this.fBody(11, 800)
+        ctx.fillText(badge, x + w - 4, y + 4.5)
+      }
+      this.addHit(`side_${iconKey}`, x, y, w, h + 4, onTap)
+    }
+
+    const sideY = top + 68
     const unlockable = this.player.getUnlockableSkinCount()
-    this.drawJellySideBtn(
-      14,
+    drawCloudCapsule(
+      12,
       sideY,
-      (c, cx, cy) => drawPaletteIcon(c, cx, cy, 10),
+      'icon_skin',
       '皮肤',
-      '#F43F8E',
-      '#BE125D',
       () => {
         ensureSkinsSubpackageLoaded('skins')
         ensureSkinsSubpackageLoaded('skins2')
@@ -1078,70 +1123,61 @@ export class MaomaoCanvasApp {
       },
       unlockable > 0 ? String(unlockable) : undefined
     )
-    this.drawJellySideBtn(
-      14,
-      sideY + 68,
-      (c, cx, cy) => drawGiftIcon(c, cx, cy, 9),
-      '入口有奖',
-      '#FF7A1A',
-      '#C24D00',
-      () => {
-        if (this.player.claimEntryRewardToday()) {
-          this.spawnFlyCoins(W / 2, H / 2, 10)
-          this.showToast('入口有奖 +30金币 +4体力 已到账！')
-        } else {
-          this.showToast('今日入口奖励已领取，明天再来吧~')
-        }
+    drawCloudCapsule(12, sideY + 82, 'icon_gift', '入口有奖', () => {
+      if (this.player.claimEntryRewardToday()) {
+        this.spawnFlyCoins(W / 2, H / 2, 10)
+        this.showToast('入口有奖 +30金币 +4体力 已到账！')
+      } else {
+        this.showToast('今日入口奖励已领取，明天再来吧~')
       }
-    )
-    this.drawJellySideBtn(
-      W - 68,
+    })
+    drawCloudCapsule(
+      W - 82,
       sideY,
-      (c, cx, cy) => drawCalendarIcon(c, cx, cy, 9),
+      'icon_checkin',
       '签到',
-      '#52D938',
-      '#2FA618',
       () => { this.modal = 'checkin' },
       this.player.canCheckin() ? '!' : undefined
     )
-    this.drawJellySideBtn(
-      W - 68,
-      sideY + 68,
-      (c, cx, cy) => drawCalendarIcon(c, cx, cy, 9),
-      '每日挑战',
-      '#A855F7',
-      '#7E22CE',
-      () => { this.modal = 'dailyIntro' }
-    )
-    this.drawJellySideBtn(
-      W - 68,
-      sideY + 136,
-      (c, cx, cy) => drawBookIcon(c, cx, cy, 9, '#FFFFFF'),
-      '玩法教学',
-      '#2EB8FF',
-      '#0582CA',
-      () => this.startOnboardingBoard(true)
-    )
+    drawCloudCapsule(W - 82, sideY + 82, 'icon_daily', '每日挑战', () => {
+      this.modal = 'dailyIntro'
+    })
+    drawCloudCapsule(W - 82, sideY + 164, 'icon_tutorial', '玩法教学', () => {
+      this.startOnboardingBoard(true)
+    })
 
     // Center streak badge
-    const cy = H * 0.45
-    this.drawPillText(W / 2 - 96, cy - 172, 192, 28, `连胜 ${this.player.data.winStreak % 3}/3 送体力 +2`, 'rgba(255,255,255,0.92)', '#C24D00')
+    const cy = H * 0.46
+    this.drawPillText(W / 2 - 96, cy - 188, 192, 28, `连胜 ${this.player.data.winStreak % 3}/3 送体力 +2`, 'rgba(255,255,255,0.92)', '#C24D00')
 
-    // 3-color title (cute display font + soft white outline)
-    ctx.save()
-    ctx.font = this.fDisp(40, 900)
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.lineWidth = 7
-    ctx.strokeStyle = '#FFFFFF'
-    ctx.strokeText('猫猫藏哪啦', W / 2, cy - 120)
-    ctx.fillStyle = '#FF7A1A'
-    ctx.fillText('猫猫', W / 2 - 60, cy - 120)
-    ctx.fillStyle = '#2FA618'
-    ctx.fillText('藏哪', W / 2 + 18, cy - 120)
-    ctx.fillStyle = '#F43F8E'
-    ctx.fillText('啦', W / 2 + 78, cy - 120)
-    ctx.restore()
+    // 3D Commercial Art Logo (logo_maomao.png) with gentle floating animation
+    const logoImg = this.assets.getUiImage('logo_maomao')
+    if (logoImg && logoImg.naturalWidth > 0) {
+      const floatT = (Math.sin(this.now / 510) + 1) / 2
+      const floatY = -4 * floatT
+      const floatScale = 1 + 0.015 * floatT
+      const logoW = Math.min(W * 0.72, 276)
+      const logoH = logoW * (logoImg.naturalHeight / logoImg.naturalWidth)
+      ctx.save()
+      ctx.translate(W / 2, cy - 118 + floatY)
+      ctx.scale(floatScale, floatScale)
+      ctx.shadowColor = 'rgba(95, 58, 25, 0.18)'
+      ctx.shadowBlur = 12
+      ctx.shadowOffsetY = 5
+      ctx.drawImage(logoImg, -logoW / 2, -logoH / 2, logoW, logoH)
+      ctx.restore()
+    } else {
+      ctx.save()
+      ctx.font = this.fDisp(40, 900)
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.lineWidth = 7
+      ctx.strokeStyle = '#FFFFFF'
+      ctx.strokeText('猫猫藏哪啦', W / 2, cy - 120)
+      ctx.fillStyle = '#FF7A1A'
+      ctx.fillText('猫猫藏哪啦', W / 2, cy - 120)
+      ctx.restore()
+    }
 
     // White halo + 3D Pet
     const grad = ctx.createRadialGradient(W / 2, cy, 10, W / 2, cy, 100)
@@ -1161,25 +1197,29 @@ export class MaomaoCanvasApp {
       healingAudio.playPetSfx(this.player.data.equippedPet)
     })
 
-    // Main candy green CTA button
-    const btnW = 240
-    const btnH = 56
+    // Main 3D warm orange-gold candy CTA button (.home-cta-candy)
+    const btnW = 248
+    const btnH = 58
     const bx = (W - btnW) / 2
     const by = cy + 108
-    this.roundRect(bx, by + 5, btnW, btnH, 28)
-    ctx.fillStyle = '#2FA618'
+    this.roundRect(bx, by + 6, btnW, btnH, 29)
+    ctx.fillStyle = '#C84B0E'
     ctx.fill()
-    this.roundRect(bx, by, btnW, btnH, 28)
+    this.roundRect(bx, by, btnW, btnH, 29)
     const gBtn = ctx.createLinearGradient(0, by, 0, by + btnH)
-    gBtn.addColorStop(0, '#6CEB4E')
-    gBtn.addColorStop(1, '#44C226')
+    gBtn.addColorStop(0, '#FFB74D')
+    gBtn.addColorStop(0.52, '#FF8A2B')
+    gBtn.addColorStop(1, '#F56B1D')
     ctx.fillStyle = gBtn
     ctx.fill()
-    this.roundRect(bx + 18, by + 5, btnW - 36, 16, 8)
-    ctx.fillStyle = 'rgba(255,255,255,0.45)'
+    ctx.strokeStyle = '#FFF8E7'
+    ctx.lineWidth = 3
+    ctx.stroke()
+    this.roundRect(bx + 20, by + 6, btnW - 40, 15, 8)
+    ctx.fillStyle = 'rgba(255,255,255,0.42)'
     ctx.fill()
     ctx.fillStyle = '#FFFFFF'
-    ctx.font = this.fDisp(19, 900)
+    ctx.font = this.fDisp(20, 900)
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     const hasSaved = this.player.data.savedRun?.levelId === this.player.data.currentLevel
@@ -1651,7 +1691,7 @@ export class MaomaoCanvasApp {
       }
     }
 
-    // 3. Forgiving double-tap "再点一下！" orange pill above target cell (Steps 1 & 5)
+    // 3. Forgiving double-tap "再点一下！" orange pill (pos-bottom for row 0 so top bubble never covers it!)
     if (
       this.tapAgainCell &&
       this.now < this.tapAgainCell.until &&
@@ -1659,7 +1699,7 @@ export class MaomaoCanvasApp {
     ) {
       const { r, c } = this.tapAgainCell
       const tx = bx + (c + 0.5) * (cellSize + gap)
-      const ty = by + r * (cellSize + gap) - 20
+      const ty = r === 0 ? by + (r + 1) * (cellSize + gap) + 14 : by + r * (cellSize + gap) - 20
       this.drawPillText(tx - 42, ty - 12, 84, 24, '再点一下！', '#FF6D00', '#FFFFFF', 12.5)
     }
 
