@@ -160,6 +160,12 @@ export class MaomaoCanvasApp {
   private dragSnapTaken = false
   private lastTapKey = ''
   private lastTapTs = 0
+  private spotlightNudgeUntil = 0
+  private tapAgainCell: { r: number; c: number; until: number } | null = null
+  private step7Targets: { r: number; c: number }[] = []
+  private step7SwipedCount = 0
+  private gentleTipText = ''
+  private gentleTipUntil = 0
 
   private hitRects: HitRect[] = []
   private particles: Particle[] = []
@@ -343,11 +349,22 @@ export class MaomaoCanvasApp {
 
     const cell = this.pointToCell(pt)
     if (cell) {
-      // Onboarding step restriction guard
-      if (this.onboardingStep !== 'DONE') {
+      // Onboarding step restriction guard + wrong-tap nudge feedback
+      if (this.onboardingStep !== 'DONE' && this.onboardingStep !== 'STEP6_FREE_FINISH_TWO') {
         const cfg = TUTORIAL_STEPS[this.onboardingStep]
-        if (cfg.expectedAction === 'ack') return
-        if (cfg.allowedCells.length > 0 && !isCellInList(cell[0], cell[1], cfg.allowedCells)) return
+        if (cfg.expectedAction === 'ack') {
+          this.showToast('请先点击下方「明白了」按钮哦~', '', 1800)
+          this.spotlightNudgeUntil = this.now + 350
+          return
+        }
+        const activeTargets =
+          this.onboardingStep === 'STEP7_SWIPE_CROSS_DEMO' ? this.step7Targets : cfg.allowedCells
+        if (activeTargets.length > 0 && !isCellInList(cell[0], cell[1], activeTargets)) {
+          this.vibrate('light')
+          this.spotlightNudgeUntil = this.now + 350
+          this.showToast('请点击亮起的聚光灯格子哦~', '', 1800)
+          return
+        }
       }
       this.isDragging = true
       this.dragMoved = false
@@ -381,10 +398,14 @@ export class MaomaoCanvasApp {
     if (!this.isDragging) return
     this.isDragging = false
     if (this.dragMoved) {
-      if (this.onboardingStep === 'STEP7_SWIPE_CROSS_DEMO') {
-        this.onboardingStep = 'DONE'
-        this.player.markOnboardingDone()
-        this.showToast('教学完成！自由畅玩第 1 关吧~')
+      if (this.onboardingStep === 'STEP7_SWIPE_CROSS_DEMO' && this.engine) {
+        const crossed = this.step7Targets.filter((t) => this.engine!.board[t.r][t.c] === 1).length
+        if (crossed >= 2 || crossed >= this.step7Targets.length) {
+          this.onboardingStep = 'DONE'
+          this.step7Targets = []
+          this.player.markOnboardingDone()
+          this.showToast('太棒了！教学完成，自由畅玩第 1 关吧~', '', 2600)
+        }
       }
       this.dragStartCell = null
       return
@@ -393,15 +414,23 @@ export class MaomaoCanvasApp {
       const [r, c] = this.dragStartCell
       const key = `${r},${c}`
       const now = Date.now()
-      if (key === this.lastTapKey && now - this.lastTapTs <= 320) {
+      const isDoubleTapStep =
+        this.onboardingStep === 'STEP1_DOUBLE_TAP_SINGLE' || this.onboardingStep === 'STEP5_DOUBLE_TAP_LAST_RED'
+      const doubleTapWindow = isDoubleTapStep ? 1200 : 320
+      if (key === this.lastTapKey && now - this.lastTapTs <= doubleTapWindow) {
         this.lastTapKey = ''
         this.lastTapTs = 0
+        this.tapAgainCell = null
         if (this.onboardingStep === 'STEP3_TAP_NEIGHBORS' || this.onboardingStep === 'STEP4_TAP_ROW_COL') return
         this.applyReveal(r, c)
       } else {
         this.lastTapKey = key
         this.lastTapTs = now
-        if (this.onboardingStep === 'STEP1_DOUBLE_TAP_SINGLE' || this.onboardingStep === 'STEP5_DOUBLE_TAP_LAST_RED') {
+        if (isDoubleTapStep) {
+          this.tapAgainCell = { r, c, until: this.now + 1200 }
+          this.vibrate('light')
+          healingAudio.playSfx('click')
+          this.dragStartCell = null
           return
         }
         if (this.engine) {
@@ -499,6 +528,27 @@ export class MaomaoCanvasApp {
               return
             }
             this.startLevel(1, false, true).then(() => {
+              // Step 7: pre-place 1 real pet in Level 1 as reference & spotlight its surrounding empty cells
+              if (this.level && this.engine && this.level.solution.length > 0) {
+                const [pr, pc] = this.level.solution[0]
+                this.engine.board[pr][pc] = 2
+                const sp = new CanvasSprite20Instance(12)
+                sp.playLoop()
+                this.cellSprites.set(`${pr},${pc}`, sp)
+                const targets: { r: number; c: number }[] = []
+                for (let dr = -1; dr <= 1; dr++) {
+                  for (let dc = -1; dc <= 1; dc++) {
+                    if (dr === 0 && dc === 0) continue
+                    const nr = pr + dr
+                    const nc = pc + dc
+                    if (nr >= 0 && nr < this.level.size && nc >= 0 && nc < this.level.size) {
+                      targets.push({ r: nr, c: nc })
+                    }
+                  }
+                }
+                this.step7Targets = targets
+                this.step7SwipedCount = 0
+              }
               this.onboardingStep = 'STEP7_SWIPE_CROSS_DEMO'
             })
           }, 1100)
@@ -565,8 +615,20 @@ export class MaomaoCanvasApp {
       this.elapsedMs = 0
     }
     this.onboardingStep = 'DONE'
+    this.tapAgainCell = null
+    this.step7Targets = []
     this.levelStartTs = this.now
     this.bigBoardBannerUntil = !daily && lv.isBoss ? this.now + 1200 : 0
+    if (!daily && lvId === 2) {
+      this.gentleTipText = '💡 小技巧：先找格子最少的色块下手~'
+      this.gentleTipUntil = this.now + 3000
+    } else if (!daily && lvId === 3) {
+      this.gentleTipText = '💡 小技巧：每行每列只藏 1 只萌宠，先划 × 排除更稳哦~'
+      this.gentleTipUntil = this.now + 3000
+    } else {
+      this.gentleTipText = ''
+      this.gentleTipUntil = 0
+    }
     this.winGlowStart = 0
     this.claimed10x = false
     this.justRevealedKey = ''
@@ -878,12 +940,22 @@ export class MaomaoCanvasApp {
       ctx.restore()
     }
 
-    // 6x6+ milestone 1.2s banner
+    // 6x6+ milestone 1.2s banner OR Level 2-3 gentle 3s tip
     if (this.scene === 'game' && this.now < this.bigBoardBannerUntil && !this.modal) {
       const bW = Math.min(W - 36, 300)
       const bX = (W - bW) / 2
       const bY = H * 0.34
       this.drawPillText(bX, bY, bW, 46, '🐾 难度升级！来挑战大棋盘吧~', 'rgba(255, 122, 26, 0.95)', '#FFFFFF', 16)
+    } else if (this.scene === 'game' && this.gentleTipText && this.now < this.gentleTipUntil && !this.modal) {
+      const remain = this.gentleTipUntil - this.now
+      const alpha = remain < 500 ? Math.max(0, remain / 500) : 1
+      ctx.save()
+      ctx.globalAlpha = alpha
+      const bW = Math.min(W - 28, 340)
+      const bX = (W - bW) / 2
+      const bY = Math.max(74, this.p.safeTop + 56)
+      this.drawPillText(bX, bY, bW, 38, this.gentleTipText, 'rgba(255, 251, 235, 0.96)', '#B45309', 14)
+      ctx.restore()
     }
 
     // 7-step Interactive Onboarding overlay (banner + hand anim + ack button)
@@ -926,7 +998,7 @@ export class MaomaoCanvasApp {
       const tw = Math.min(maxW, Math.max(120, longest + padX * 2))
       const th = showLines.length > 1 ? 46 : 32
       const tx = (W - tw) / 2
-      const ty = Math.max(70, this.p.safeTop + 54)
+      const ty = Math.max(74, this.p.safeTop + 56)
       this.roundRect(tx, ty, tw, th, 16)
       ctx.fillStyle = 'rgba(15, 23, 42, 0.94)'
       ctx.fill()
@@ -1128,45 +1200,74 @@ export class MaomaoCanvasApp {
     const ctx = this.p.ctx
     const top = this.p.safeTop
 
-    // Top HUD: Back (with exit confirm) + Level + Hearts + Pause + Quick Mute
-    this.drawPillBg(12, top, 34, 32)
-    drawBackArrow(ctx, 29, top + 16, 7)
-    this.addHit('back_home', 12, top, 34, 32, () => {
-      healingAudio.playSfx('click')
-      this.modal = 'exitConfirm'
-    })
+    const isLv0Tut = this.level.id === 0 && this.onboardingStep !== 'DONE'
+    if (isLv0Tut) {
+      // Clean tutorial top bar: ONLY "互动教学 X/7" + "跳过" (no timer, hearts, or rules bar)
+      const stepIdxMap: Record<string, number> = {
+        STEP1_DOUBLE_TAP_SINGLE: 1,
+        STEP2_COLOR_RULE_ACK: 2,
+        STEP3_TAP_NEIGHBORS: 3,
+        STEP4_TAP_ROW_COL: 4,
+        STEP5_DOUBLE_TAP_LAST_RED: 5,
+        STEP6_FREE_FINISH_TWO: 6
+      }
+      const stepNum = stepIdxMap[this.onboardingStep] || 1
+      this.drawPillText(14, top, 134, 34, `互动教学 ${stepNum}/7`, 'rgba(255,255,255,0.96)', '#4E342E', 15.5)
+      this.drawPillText(W - 78, top, 64, 34, '跳过', 'rgba(255,255,255,0.88)', '#64748B', 14.5)
+      this.addHit('tut_skip', W - 78, top, 64, 34, () => {
+        this.onboardingStep = 'DONE'
+        this.tapAgainCell = null
+        this.player.markOnboardingDone()
+        if (this.isReplayOnboarding) {
+          this.isReplayOnboarding = false
+          this.scene = 'home'
+        } else {
+          this.startLevel(1, false, true)
+        }
+      })
+    } else {
+      // Top HUD: Back (with exit confirm) + Level + Hearts + Pause + Quick Mute
+      this.drawPillBg(12, top, 34, 32)
+      drawBackArrow(ctx, 29, top + 16, 7)
+      this.addHit('back_home', 12, top, 34, 32, () => {
+        healingAudio.playSfx('click')
+        this.modal = 'exitConfirm'
+      })
 
-    const title = this.isDaily ? '每日挑战 7×7' : `第 ${this.level.id} 关${this.level.relax ? ' · 轻松' : ''}`
-    this.drawPillText(52, top, 114, 34, title, 'rgba(255,255,255,0.95)', '#4E342E', 15.5)
+      const title = this.isDaily ? '每日挑战 7×7' : `第 ${this.level.id} 关${this.level.relax ? ' · 轻松' : ''}`
+      this.drawPillText(52, top, 114, 34, title, 'rgba(255,255,255,0.95)', '#4E342E', 15.5)
 
-    this.drawPillBg(168, top, 60, 32)
-    drawHeartIcon(ctx, 186, top + 16, 7, this.engine.hearts >= 1)
-    drawHeartIcon(ctx, 210, top + 16, 7, this.engine.hearts >= 2)
+      this.drawPillBg(168, top, 60, 32)
+      drawHeartIcon(ctx, 186, top + 16, 7, this.engine.hearts >= 1)
+      drawHeartIcon(ctx, 210, top + 16, 7, this.engine.hearts >= 2)
 
-    this.drawPillBg(234, top, 34, 32)
-    drawPauseIcon(ctx, 251, top + 16, 7)
-    this.addHit('game_pause', 234, top, 34, 32, () => {
-      healingAudio.playSfx('click')
-      this.modal = 'pause'
-    })
+      this.drawPillBg(234, top, 34, 32)
+      drawPauseIcon(ctx, 251, top + 16, 7)
+      this.addHit('game_pause', 234, top, 34, 32, () => {
+        healingAudio.playSfx('click')
+        this.modal = 'pause'
+      })
 
-    this.drawPillBg(274, top, 34, 32)
-    drawVolumeIcon(ctx, 291, top + 16, 8, !this.player.data.bgmOn && !this.player.data.sfxOn)
-    this.addHit('game_mute', 274, top, 34, 32, () => this.toggleQuickMute())
+      this.drawPillBg(274, top, 34, 32)
+      drawVolumeIcon(ctx, 291, top + 16, 8, !this.player.data.bgmOn && !this.player.data.sfxOn)
+      this.addHit('game_mute', 274, top, 34, 32, () => this.toggleQuickMute())
 
-    // Sub status: Remaining countdown + timer + ? help icon
+      // Sub status: Remaining countdown + timer + ? help icon
+      const subY = top + 40
+      const sec = Math.floor(this.elapsedMs / 1000)
+      const m = String(Math.floor(sec / 60)).padStart(2, '0')
+      const s = String(sec % 60).padStart(2, '0')
+      const remaining = Math.max(0, this.level.size - this.engine.getFoundCount())
+      this.drawPillText(W / 2 - 122, subY, 114, 26, `剩余：${remaining}`, 'rgba(255,255,255,0.9)', '#4E342E', 15)
+      this.drawPillText(W / 2 - 2, subY, 78, 26, `${m}:${s}`, 'rgba(255,255,255,0.88)', '#795548', 14.5)
+      this.drawPillText(W / 2 + 84, subY, 32, 26, '?', 'rgba(255,255,255,0.92)', '#0284C7', 15)
+      this.addHit('top_help', W / 2 + 84, subY, 32, 26, () => {
+        healingAudio.playSfx('click')
+        this.modal = 'guide'
+      })
+    }
+
     const subY = top + 40
-    const sec = Math.floor(this.elapsedMs / 1000)
-    const m = String(Math.floor(sec / 60)).padStart(2, '0')
-    const s = String(sec % 60).padStart(2, '0')
-    const remaining = Math.max(0, this.level.size - this.engine.getFoundCount())
-    this.drawPillText(W / 2 - 122, subY, 114, 26, `剩余：${remaining}`, 'rgba(255,255,255,0.9)', '#4E342E', 15)
-    this.drawPillText(W / 2 - 2, subY, 78, 26, `${m}:${s}`, 'rgba(255,255,255,0.88)', '#795548', 14.5)
-    this.drawPillText(W / 2 + 84, subY, 32, 26, '?', 'rgba(255,255,255,0.92)', '#0284C7', 15)
-    this.addHit('top_help', W / 2 + 84, subY, 32, 26, () => {
-      healingAudio.playSfx('click')
-      this.modal = 'guide'
-    })
 
     // 3x3 Visual Mini Rules Bar (HIDDEN during Level 0 onboarding so top bubble never overlaps!)
     const ruleY = subY + 32
@@ -1387,6 +1488,18 @@ export class MaomaoCanvasApp {
 
     // Bottom tool bar: Undo + Direct Reveal Hint (N/5) + Colorblind toggle
     const barY = H - 64
+    // Bottom action bar: HIDDEN in Level 0 Steps 1-5; dedicated FREE hint only in Step 6
+    if (this.level.id === 0 && this.onboardingStep !== 'DONE') {
+      if (this.onboardingStep === 'STEP6_FREE_FINISH_TWO') {
+        const fw = Math.min(W - 48, 280)
+        const fx = (W - fw) / 2
+        this.drawPillText(fx, barY, fw, 46, '如需提示，请点这里 💡（免费）', '#FFF7DB', '#B56E00', 15.5)
+        this.addHit('tool_hint_free', fx, barY, fw, 46, () => {
+          this.triggerDirectHint()
+        })
+      }
+      return
+    }
     const tbW = (W - 56) / 3
 
     this.drawPillBg(16, barY, tbW, 44)
@@ -1462,54 +1575,142 @@ export class MaomaoCanvasApp {
   }
 
   private renderOnboardingOverlay(W: number, H: number) {
-    if (this.onboardingStep === 'DONE') return
+    if (this.onboardingStep === 'DONE' || !this.engine) return
     const ctx = this.p.ctx
     const cfg = TUTORIAL_STEPS[this.onboardingStep]
     const { x: bx, y: by, cellSize, gap } = this.boardRect
+    const useMask = this.onboardingStep !== 'STEP6_FREE_FINISH_TWO'
 
-    // Highlight pulsing borders on target cells
-    const pulse = 0.6 + 0.4 * Math.sin(this.now / 180)
-    for (const pt of cfg.highlightCells) {
-      const cx = bx + pt.c * (cellSize + gap)
-      const cy = by + pt.r * (cellSize + gap)
+    // Compute currently lit target cells (real-time extinguish in Steps 3/4/7!)
+    let litCells: { r: number; c: number }[] = []
+    if (this.onboardingStep === 'STEP7_SWIPE_CROSS_DEMO') {
+      litCells = this.step7Targets.filter((pt) => this.engine!.board[pt.r][pt.c] !== 1)
+    } else if (this.onboardingStep === 'STEP3_TAP_NEIGHBORS' || this.onboardingStep === 'STEP4_TAP_ROW_COL') {
+      litCells = cfg.highlightCells.filter((pt) => this.engine!.board[pt.r][pt.c] !== 1)
+    } else if (this.onboardingStep === 'STEP2_COLOR_RULE_ACK') {
+      // Step 2: clear Step 1 ring & hand; keep the placed pet cell softly visible through cutout
+      litCells = cfg.highlightCells
+    } else {
+      litCells = cfg.highlightCells
+    }
+
+    // 1. Full-screen spotlight mask rgba(18, 16, 28, 0.62) with evenodd rounded-rect cutouts for lit cells
+    if (useMask) {
       ctx.save()
-      ctx.strokeStyle = `rgba(255, 224, 46, ${pulse})`
-      ctx.lineWidth = 4
-      this.roundRect(cx - 2, cy - 2, cellSize + 4, cellSize + 4, 12)
-      ctx.stroke()
+      ctx.beginPath()
+      ctx.rect(0, 0, W, H)
+      // Keep top tutorial bar (y < safeTop + 44) lit in Level 0
+      if (this.level?.id === 0) {
+        ctx.rect(0, 0, W, this.p.safeTop + 40)
+      }
+      // Also keep pre-placed pet cell visible in Step 7
+      if (this.onboardingStep === 'STEP7_SWIPE_CROSS_DEMO' && this.level && this.level.solution.length > 0) {
+        const [pr, pc] = this.level.solution[0]
+        const px = bx + pc * (cellSize + gap)
+        const py = by + pr * (cellSize + gap)
+        ctx.rect(px - 2, py - 2, cellSize + 4, cellSize + 4)
+      }
+      for (const pt of litCells) {
+        const cx = bx + pt.c * (cellSize + gap)
+        const cy = by + pt.r * (cellSize + gap)
+        ctx.rect(cx - 2, cy - 2, cellSize + 4, cellSize + 4)
+      }
+      ctx.fillStyle = 'rgba(18, 16, 28, 0.62)'
+      ctx.fill('evenodd')
       ctx.restore()
     }
 
-    // Top onboarding banner with **keyword** orange-red highlight
-    const bW = Math.min(W - 24, 356)
-    const bH = cfg.subTipText ? 66 : 44
-    const bX = (W - bW) / 2
-    const bY = this.p.safeTop + 72
-    this.drawPillBg(bX, bY, bW, bH, 'rgba(255,255,255,0.97)')
+    // 2. White inner ring + high-contrast bright blue outer glow (or orange-red nudge shake) on lit cells
+    const isNudging = this.now < this.spotlightNudgeUntil
+    const drawRings = this.onboardingStep !== 'STEP2_COLOR_RULE_ACK' && this.onboardingStep !== 'STEP6_FREE_FINISH_TWO'
+    if (drawRings) {
+      const pulseScale = 1 + 0.04 * Math.sin(this.now / 180)
+      const nudgeRot = isNudging ? Math.sin(this.now / 28) * 0.055 : 0
+      const ringScale = isNudging ? 1.09 : pulseScale
+      for (const pt of litCells) {
+        const cx = bx + pt.c * (cellSize + gap)
+        const cy = by + pt.r * (cellSize + gap)
+        ctx.save()
+        ctx.translate(cx + cellSize / 2, cy + cellSize / 2)
+        ctx.rotate(nudgeRot)
+        ctx.scale(ringScale, ringScale)
+        ctx.shadowColor = isNudging ? 'rgba(255, 112, 67, 1)' : 'rgba(41, 182, 246, 0.95)'
+        ctx.shadowBlur = isNudging ? 22 : 18
+        // Outer bright blue (or orange-red nudge) halo
+        ctx.strokeStyle = isNudging ? '#FF7043' : '#29B6F6'
+        ctx.lineWidth = 6
+        this.roundRect(-cellSize / 2 - 3, -cellSize / 2 - 3, cellSize + 6, cellSize + 6, 14)
+        ctx.stroke()
+        // Crisp white inner ring
+        ctx.shadowBlur = 0
+        ctx.strokeStyle = '#FFFFFF'
+        ctx.lineWidth = 3.5
+        this.roundRect(-cellSize / 2 - 1, -cellSize / 2 - 1, cellSize + 2, cellSize + 2, 12)
+        ctx.stroke()
+        ctx.restore()
+      }
+    }
 
-    // Render **keyword** segments
-    const parts = cfg.topBannerText.split(/(\*\*[^*]+\*\*)/g).filter(Boolean)
-    ctx.font = this.fDisp(15.5, 800)
-    const totalW = parts.reduce((sum, seg) => sum + ctx.measureText(seg.replace(/\*\*/g, '')).width, 0)
+    // 3. Forgiving double-tap "再点一下！" orange pill above target cell (Steps 1 & 5)
+    if (
+      this.tapAgainCell &&
+      this.now < this.tapAgainCell.until &&
+      (this.onboardingStep === 'STEP1_DOUBLE_TAP_SINGLE' || this.onboardingStep === 'STEP5_DOUBLE_TAP_LAST_RED')
+    ) {
+      const { r, c } = this.tapAgainCell
+      const tx = bx + (c + 0.5) * (cellSize + gap)
+      const ty = by + r * (cellSize + gap) - 20
+      this.drawPillText(tx - 42, ty - 12, 84, 24, '再点一下！', '#FF6D00', '#FFFFFF', 12.5)
+    }
+
+    // 4. Close-fitting white tutorial bubble above board (blue border #4FC3F7)
+    const isCountStep =
+      this.onboardingStep === 'STEP3_TAP_NEIGHBORS' ||
+      this.onboardingStep === 'STEP4_TAP_ROW_COL' ||
+      this.onboardingStep === 'STEP7_SWIPE_CROSS_DEMO'
+    const dynamicSub = isCountStep
+      ? `${this.onboardingStep === 'STEP7_SWIPE_CROSS_DEMO' ? '按住划动亮起格子，一口气标 ×！' : cfg.subTipText || ''}  ·  还剩 ${litCells.length} 格`
+      : cfg.subTipText || ''
+    const bW = Math.min(W - 22, 360)
+    const bH = dynamicSub ? 68 : 48
+    const bX = (W - bW) / 2
+    const bY = Math.max(this.p.safeTop + 48, by - bH - 14)
+    ctx.save()
+    this.roundRect(bX, bY, bW, bH, 20)
+    ctx.fillStyle = '#FFFFFF'
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.24)'
+    ctx.shadowBlur = 16
+    ctx.fill()
+    ctx.shadowBlur = 0
+    ctx.strokeStyle = '#4FC3F7'
+    ctx.lineWidth = 3
+    ctx.stroke()
+    ctx.restore()
+
+    // Render inline highlights: ==blue== (#0288D1) and **orange** (#FF5722)
+    const parts = cfg.topBannerText.split(/(==[^=]+==|\*\*[^*]+\*\*)/g).filter(Boolean)
+    ctx.font = this.fBody(16.5, 800)
+    const totalW = parts.reduce((sum, seg) => sum + ctx.measureText(seg.replace(/^(==|\*\*)|(==|\*\*)$/g, '')).width, 0)
     let curX = W / 2 - totalW / 2
-    const textY = cfg.subTipText ? bY + 23 : bY + bH / 2
+    const textY = dynamicSub ? bY + 24 : bY + bH / 2
     ctx.textAlign = 'left'
     ctx.textBaseline = 'middle'
     for (const seg of parts) {
-      const isKw = seg.startsWith('**') && seg.endsWith('**')
-      const clean = seg.replace(/\*\*/g, '')
-      ctx.fillStyle = isKw ? '#EA580C' : '#4E342E'
+      const isBlue = seg.startsWith('==') && seg.endsWith('==')
+      const isOrange = seg.startsWith('**') && seg.endsWith('**')
+      const clean = seg.replace(/^(==|\*\*)|(==|\*\*)$/g, '')
+      ctx.fillStyle = isBlue ? '#0288D1' : isOrange ? '#FF5722' : '#3E2723'
       ctx.fillText(clean, curX, textY)
       curX += ctx.measureText(clean).width
     }
-    if (cfg.subTipText) {
+    if (dynamicSub) {
       ctx.fillStyle = '#795548'
-      ctx.font = this.fBody(13, 600)
+      ctx.font = this.fBody(13.5, 700)
       ctx.textAlign = 'center'
-      ctx.fillText(cfg.subTipText, W / 2, bY + 48)
+      ctx.fillText(dynamicSub, W / 2, bY + 50)
     }
 
-    // Hand animation (double-tap ripple or swipe demo)
+    // 5. Hand animation (double-tap ripple in Steps 1/5; looping swipe along step7Targets in Step 7)
     if (cfg.handAnim) {
       if (cfg.handAnim.type === 'double_tap' && cfg.handAnim.path.length > 0) {
         const pt = cfg.handAnim.path[0]
@@ -1527,12 +1728,18 @@ export class MaomaoCanvasApp {
         ctx.textBaseline = 'middle'
         ctx.fillText('👆', hx + 8, hy + 16 - Math.sin(tapCycle * Math.PI * 2) * 5)
         ctx.restore()
-      } else if (cfg.handAnim.type === 'swipe_path') {
+      } else if (cfg.handAnim.type === 'swipe_path' && litCells.length >= 2) {
         const t = (this.now % 1400) / 1400
-        const hx = bx + cellSize * (0.5 + t * 2.2)
-        const hy = by + cellSize * 0.5
+        const p0 = litCells[0]
+        const p1 = litCells[Math.min(litCells.length - 1, 2)]
+        const x0 = bx + (p0.c + 0.5) * (cellSize + gap)
+        const y0 = by + (p0.r + 0.5) * (cellSize + gap)
+        const x1 = bx + (p1.c + 0.5) * (cellSize + gap)
+        const y1 = by + (p1.r + 0.5) * (cellSize + gap)
+        const hx = x0 + (x1 - x0) * t
+        const hy = y0 + (y1 - y0) * t
         ctx.save()
-        ctx.font = '28px sans-serif'
+        ctx.font = '30px sans-serif'
         ctx.textAlign = 'center'
         ctx.textBaseline = 'middle'
         ctx.fillText('👆', hx, hy + 12)
@@ -1540,13 +1747,13 @@ export class MaomaoCanvasApp {
       }
     }
 
-    // Step 2 blue "明白了" button
+    // 6. Step 2 blue "明白了" button (raised above mask)
     if (cfg.showAckButton) {
-      const ackW = 160
+      const ackW = 168
       const ackX = (W - ackW) / 2
       const ackY = H - 122
-      this.drawPillText(ackX, ackY, ackW, 44, '明白了', '#2EB8FF', '#FFFFFF', 17)
-      this.addHit('onboard_ack', ackX, ackY, ackW, 44, () => {
+      this.drawPillText(ackX, ackY, ackW, 46, '明白了', '#2EB8FF', '#FFFFFF', 18)
+      this.addHit('onboard_ack', ackX, ackY, ackW, 46, () => {
         healingAudio.playSfx('click')
         this.onboardingStep = 'STEP3_TAP_NEIGHBORS'
       })

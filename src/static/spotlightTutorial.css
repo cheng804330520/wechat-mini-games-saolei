@@ -1,0 +1,82 @@
+/**
+ * 《猫猫藏哪啦》真·聚光灯 7 步互动引导核心样式（直接拷贝进主样式，禁止简化）
+ */
+
+/* 1. 全屏聚光灯压暗遮罩：除高亮目标格与引导气泡外全部压暗 */
+.maomao-spotlight-mask {
+  position: fixed;
+  inset: 0;
+  background: rgba(18, 16, 28, 0.62);
+  z-index: 400;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+
+/* 2. 目标格抬升至遮罩上方，白内圈 + 高对比蓝外光晕（黄/绿/蓝/紫格均一眼清晰！） */
+.maomao-cell-spotlight-lit {
+  position: relative;
+  z-index: 450 !important;
+  filter: brightness(1.06);
+}
+.maomao-cell-spotlight-lit::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 16px;
+  border: 3.5px solid #FFFFFF;
+  box-shadow: 0 0 0 3px #29B6F6, 0 0 18px rgba(41, 182, 246, 0.95);
+  pointer-events: none;
+  animation: maomaoSpotPulse 1.15s ease-in-out infinite;
+}
+.maomao-cell-spotlight-nudge::after {
+  animation: maomaoSpotNudge 0.35s ease !important;
+  box-shadow: 0 0 0 4px #FF7043, 0 0 22px rgba(255, 112, 67, 1) !important;
+}
+
+@keyframes maomaoSpotPulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.05); opacity: 0.86; }
+}
+@keyframes maomaoSpotNudge {
+  0%, 100% { transform: scale(1); }
+  25% { transform: scale(1.10) rotate(-3deg); }
+  75% { transform: scale(1.10) rotate(3deg); }
+}
+
+/* 3. 贴身引导气泡（紧贴棋盘上方，z-index 高于遮罩） */
+.maomao-tut-bubble {
+  position: relative;
+  z-index: 460;
+  background: #FFFFFF;
+  border: 3px solid #4FC3F7;
+  border-radius: 20px;
+  padding: 12px 18px;
+  font-size: 17px;
+  font-weight: 800;
+  color: #3E2723;
+  text-align: center;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.24);
+}
+
+/* 4. 宽容双击“再点一下！”气泡 */
+.maomao-tap-again-pill {
+  position: absolute;
+  top: -26px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #FF6D00;
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+  z-index: 480;
+  pointer-events: none;
+}
+
+/* 5. 全局 Toast 统一置于顶部状态栏下方，禁止遮挡红心/关卡/计时器 */
+.maomao-toast-safe {
+  top: 74px !important;
+  z-index: 500 !important;
+}
