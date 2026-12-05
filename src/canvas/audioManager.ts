@@ -1,5 +1,5 @@
 // Drop-in HealingAudioManager adapted for unified Canvas H5 (./audio/) & WeChat Mini Game (static/audio/)
-import { SKINS_BY_ID } from '@/data/skinsCatalog24'
+import { SKINS_BY_ID } from '@/data/skinsCatalog48'
 
 export type SfxName =
   | 'x'

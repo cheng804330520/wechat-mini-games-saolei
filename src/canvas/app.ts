@@ -26,11 +26,12 @@ import type { LevelData } from '@/core/types'
 import {
   getSeriesProgress,
   RARITY_STYLE,
-  SKINS_24,
+  SKIN_SERIES_8,
+  SKINS_48,
   SKINS_BY_ID,
   type SkinItem,
   type SkinSeriesId
-} from '@/data/skinsCatalog24'
+} from '@/data/skinsCatalog48'
 import { CanvasSprite20Instance, ensureSkinsSubpackageLoaded } from '@/data/Sprite20Player'
 import { AssetStore } from './assets'
 import { healingAudio } from './audioManager'
@@ -990,7 +991,8 @@ export class MaomaoCanvasApp {
       '#F43F8E',
       '#BE125D',
       () => {
-        ensureSkinsSubpackageLoaded()
+        ensureSkinsSubpackageLoaded('skins')
+        ensureSkinsSubpackageLoaded('skins2')
         this.selectedShopPetId = this.player.data.equippedPet
         this.shopPreviewSprite.playLoop()
         this.modal = 'skins'
@@ -1568,54 +1570,57 @@ export class MaomaoCanvasApp {
     ctx.fillStyle = '#1E293B'
 
     if (this.modal === 'skins') {
-      // 1. Header + Total Collection Progress (X / 24)
-      ctx.font = '800 16px sans-serif'
+      // 1. Header + Total Collection Progress (X / 48)
+      ctx.font = this.fDisp(16, 800)
+      ctx.fillStyle = '#4E342E'
       ctx.textAlign = 'left'
-      ctx.fillText(`萌宠图鉴 ${this.player.data.ownedPets.length}/24`, cx + 16, cy + 24)
+      ctx.fillText(`萌宠图鉴 ${this.player.data.ownedPets.length}/48`, cx + 16, cy + 24)
       ctx.textAlign = 'right'
       ctx.fillStyle = '#C24D00'
-      ctx.font = '700 13px sans-serif'
+      ctx.font = this.fDisp(13.5, 800)
       ctx.fillText(`余额 ${this.player.data.coins} 金币`, cx + cw - 44, cy + 24)
 
-      // Progress bar
+      // Progress bar (48 total)
       const pbX = cx + 16
       const pbY = cy + 38
       const pbW = cw - 32
       this.roundRect(pbX, pbY, pbW, 6, 3)
       ctx.fillStyle = '#E2E8F0'
       ctx.fill()
-      this.roundRect(pbX, pbY, Math.max(6, (pbW * this.player.data.ownedPets.length) / 24), 6, 3)
+      this.roundRect(pbX, pbY, Math.max(6, (pbW * this.player.data.ownedPets.length) / 48), 6, 3)
       ctx.fillStyle = '#52D938'
       ctx.fill()
 
-      // 2. 6 Series Tabs (>= 13.5px bold, warm cocoa text)
+      // 2. 9 Tabs in 2 neat rows (全部 + 8 series, each series has 6 pets = 3x2 single page)
       const tabs: { id: 'all' | SkinSeriesId; label: string }[] = [
         { id: 'all', label: '全部' },
-        { id: 'cats', label: '喵星人' },
-        { id: 'dogs', label: '汪星人' },
-        { id: 'farm', label: '农场' },
-        { id: 'forest', label: '森林' },
-        { id: 'vip', label: '顶流' }
+        ...SKIN_SERIES_8.map((s) => ({ id: s.id, label: s.shortTab }))
       ]
-      const tabY = cy + 50
-      const tabW = (cw - 28 - 5 * 4) / 6
-      tabs.forEach((tab, idx) => {
-        const tx = cx + 14 + idx * (tabW + 4)
-        const active = this.activeSkinTab === tab.id
-        this.drawPillText(tx, tabY, tabW, 28, tab.label, active ? '#52D938' : '#F1F5F9', active ? '#FFFFFF' : '#4E342E', 13.5)
-        this.addHit(`tab_${tab.id}`, tx, tabY, tabW, 28, () => {
-          this.activeSkinTab = tab.id
-          this.skinPage = 0
-          const firstList = tab.id === 'all' ? SKINS_24 : SKINS_24.filter((s) => s.series === tab.id)
-          if (firstList.length > 0 && !firstList.some((s) => s.id === this.selectedShopPetId)) {
-            this.selectedShopPetId = firstList[0].id
-          }
-          healingAudio.playSfx('click')
+      const tabY = cy + 48
+      const row1 = tabs.slice(0, 5)
+      const row2 = tabs.slice(5, 9)
+      const drawTabRow = (items: { id: 'all' | SkinSeriesId; label: string }[], yPos: number) => {
+        const tw = (cw - 28 - (items.length - 1) * 4) / items.length
+        items.forEach((tab, idx) => {
+          const tx = cx + 14 + idx * (tw + 4)
+          const active = this.activeSkinTab === tab.id
+          this.drawPillText(tx, yPos, tw, 24, tab.label, active ? '#52D938' : '#F1F5F9', active ? '#FFFFFF' : '#4E342E', 12.5)
+          this.addHit(`tab_${tab.id}`, tx, yPos, tw, 24, () => {
+            this.activeSkinTab = tab.id
+            this.skinPage = 0
+            const firstList = tab.id === 'all' ? SKINS_48 : SKINS_48.filter((s) => s.series === tab.id)
+            if (firstList.length > 0 && !firstList.some((s) => s.id === this.selectedShopPetId)) {
+              this.selectedShopPetId = firstList[0].id
+            }
+            healingAudio.playSfx('click')
+          })
         })
-      })
+      }
+      drawTabRow(row1, tabY)
+      drawTabRow(row2, tabY + 28)
 
-      // 3. Series Full-Collection Reward Banner (when a specific series tab is selected)
-      let nextY = tabY + 30
+      // 3. Series Full-Collection Reward Banner
+      let nextY = tabY + 58
       if (this.activeSkinTab !== 'all') {
         const sp = getSeriesProgress(this.activeSkinTab, this.player.data.ownedPets, this.player.data.claimedSeriesRewards)
         this.roundRect(cx + 16, nextY, cw - 32, 34, 10)
@@ -1699,16 +1704,16 @@ export class MaomaoCanvasApp {
       })
       nextY += 84
 
-      // 5. Filtered Pet Grid (FIXED 3 cols x 3 rows = 9 per page, single series fits on 1 page)
-      const list = this.activeSkinTab === 'all' ? SKINS_24 : SKINS_24.filter((s) => s.series === this.activeSkinTab)
-      const pageSize = 9
+      // 5. Filtered Pet Grid (3 cols; each series has 6 pets = 3x2 single page; all 48 = 6 pages of 9 or 8 pages of 6)
+      const list = this.activeSkinTab === 'all' ? SKINS_48 : SKINS_48.filter((s) => s.series === this.activeSkinTab)
+      const pageSize = 6
       const totalPages = Math.max(1, Math.ceil(list.length / pageSize))
       this.skinPage = Math.min(this.skinPage, totalPages - 1)
       const pageItems = list.slice(this.skinPage * pageSize, (this.skinPage + 1) * pageSize)
 
       const cols = 3
       const itemW = (cw - 28 - 16) / cols
-      const itemH = 96
+      const itemH = 92
       pageItems.forEach((skin, idx) => {
         const r = Math.floor(idx / cols)
         const c = idx % cols
@@ -1736,12 +1741,11 @@ export class MaomaoCanvasApp {
         ctx.textAlign = 'center'
         ctx.fillText(rs.label, ix + 19, iy + 13)
 
-        // Lightweight thumb on unselected cards, 20f live sheet on selected card
         this.drawPet(
           skin.id,
           ix + itemW / 2,
-          iy + 36,
-          50,
+          iy + 34,
+          48,
           false,
           false,
           0,
@@ -1750,10 +1754,10 @@ export class MaomaoCanvasApp {
         )
         ctx.fillStyle = '#4E342E'
         ctx.font = this.fDisp(13.5, 800)
-        ctx.fillText(this.getShortPetName(skin), ix + itemW / 2, iy + 70)
+        ctx.fillText(skin.shortName, ix + itemW / 2, iy + 66)
         ctx.fillStyle = equipped ? '#2FA618' : '#C24D00'
-        ctx.font = this.fDisp(13, 800)
-        ctx.fillText(equipped ? '使用中' : owned ? '已拥有' : `${skin.price}币`, ix + itemW / 2, iy + 86)
+        ctx.font = this.fDisp(12.5, 800)
+        ctx.fillText(equipped ? '使用中' : owned ? '已拥有' : `${skin.price}币`, ix + itemW / 2, iy + 82)
 
         this.addHit(`skin_${skin.id}`, ix, iy, itemW, itemH, () => {
           this.selectedShopPetId = skin.id
@@ -1762,8 +1766,8 @@ export class MaomaoCanvasApp {
         })
       })
 
-      // Pagination bar (only for 全部 24 -> 3 pages)
-      const pagerY = nextY + 3 * (itemH + 6) + 2
+      // Pagination bar (only for 全部 48 -> 8 pages; single series 6 pets fits on 1 page)
+      const pagerY = nextY + 2 * (itemH + 6) + 4
       if (totalPages > 1) {
         this.drawPillText(cx + 14, pagerY, 72, 26, '上一页', this.skinPage > 0 ? '#E2E8F0' : '#F8FAFC', '#4E342E', 13)
         this.addHit('skin_prev', cx + 14, pagerY, 72, 26, () => {

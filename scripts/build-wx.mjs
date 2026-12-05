@@ -32,6 +32,10 @@ fs.writeFileSync(
         {
           name: 'skins',
           root: 'subpackages/skins/'
+        },
+        {
+          name: 'skins2',
+          root: 'subpackages/skins2/'
         }
       ]
     },
@@ -71,13 +75,21 @@ fs.copyFileSync(
   path.join(OUT, 'assets', 'fonts', 'maomao_fredoka_num.ttf')
 )
 
-// Subpackage: 20 unlockable 20f sheets + empty game.js entry
+// Subpackage 1: 20 unlockable Wave 1 20f sheets + empty game.js entry
 const subOut = path.join(OUT, 'subpackages', 'skins')
 fs.mkdirSync(subOut, { recursive: true })
 fs.cpSync(path.join(ROOT, 'src', 'static', 'subpackages', 'skins', 'sprites_20f'), path.join(subOut, 'sprites_20f'), {
   recursive: true
 })
 fs.writeFileSync(path.join(subOut, 'game.js'), 'module.exports = {};\n')
+
+// Subpackage 2: 24 unlockable Wave 2 20f sheets + empty game.js entry
+const subOut2 = path.join(OUT, 'subpackages', 'skins2')
+fs.mkdirSync(subOut2, { recursive: true })
+fs.cpSync(path.join(ROOT, 'src', 'static', 'subpackages', 'skins2', 'sprites_20f'), path.join(subOut2, 'sprites_20f'), {
+  recursive: true
+})
+fs.writeFileSync(path.join(subOut2, 'game.js'), 'module.exports = {};\n')
 
 // Remove legacy unused folders in wx-minigame/static if present to keep main package slim
 fs.rmSync(path.join(OUT, 'static', 'pets'), { recursive: true, force: true })

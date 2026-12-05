@@ -12,7 +12,7 @@
  *   - 17..19 : 舒缓收尾，无缝衔接第 0 帧
  */
 
-import { SKINS_BY_ID, type SkinItem } from './skinsCatalog24';
+import { SKINS_BY_ID, type SkinItem, type SubpackageName } from './skinsCatalog48';
 
 export const SPRITE20_FRAME_COUNT = 20;
 export const SPRITE20_FRAME_SIZE = 140;
@@ -20,36 +20,35 @@ export const SPRITE20_DEFAULT_FPS = 12;
 
 declare const wx: any;
 
-let subpkgPromise: Promise<boolean> | null = null;
-let subpkgLoaded = false;
+const subpkgLoaded: Record<string, boolean> = { main: true, skins: false, skins2: false };
+const subpkgPromises: Record<string, Promise<boolean> | null> = { skins: null, skins2: null };
 
 /**
- * 微信小游戏分包加载器（H5 环境直接返回 true）
- * 仅当玩家打开皮肤商店或使用非初始 4 只萌宠时触发，避免阻塞首屏。
+ * 微信小游戏双分包按需加载器（支持 skins / skins2，H5 环境直接返回 true）
  */
-export function ensureSkinsSubpackageLoaded(): Promise<boolean> {
-  if (subpkgLoaded) return Promise.resolve(true);
+export function ensureSkinsSubpackageLoaded(pkgName: SubpackageName = 'skins'): Promise<boolean> {
+  if (pkgName === 'main' || subpkgLoaded[pkgName]) return Promise.resolve(true);
   if (typeof wx === 'undefined' || typeof wx.loadSubpackage !== 'function') {
-    subpkgLoaded = true;
+    subpkgLoaded[pkgName] = true;
     return Promise.resolve(true);
   }
-  if (!subpkgPromise) {
-    subpkgPromise = new Promise<boolean>((resolve) => {
+  if (!subpkgPromises[pkgName]) {
+    subpkgPromises[pkgName] = new Promise<boolean>((resolve) => {
       wx.loadSubpackage({
-        name: 'skins',
+        name: pkgName,
         success: () => {
-          subpkgLoaded = true;
+          subpkgLoaded[pkgName] = true;
           resolve(true);
         },
         fail: (err: unknown) => {
-          console.warn('[Sprite20] loadSubpackage skins failed:', err);
-          subpkgPromise = null;
+          console.warn(`[Sprite20] loadSubpackage ${pkgName} failed:`, err);
+          subpkgPromises[pkgName] = null;
           resolve(false);
         },
       });
     });
   }
-  return subpkgPromise;
+  return subpkgPromises[pkgName]!;
 }
 
 /**
@@ -61,7 +60,7 @@ export function resolveSkinVisual(skinId: string, baseUrl = ''): {
   url: string;
 } {
   const skin = SKINS_BY_ID[skinId] || SKINS_BY_ID.cat;
-  const ready = skin.inMainPackage || subpkgLoaded || typeof wx === 'undefined';
+  const ready = skin.inMainPackage || !!subpkgLoaded[skin.subpackage] || typeof wx === 'undefined';
   const rel = ready ? skin.sheet20Path : skin.thumbPath;
   const prefix = baseUrl ? (baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`) : '';
   return {

@@ -20,7 +20,7 @@ import {
   type RetentionSaveState
 } from '@/core/retentionRewards'
 import type { CellState } from '@/core/types'
-import { getSeriesProgress, SKINS_24, type SkinSeriesId } from '@/data/skinsCatalog24'
+import { getSeriesProgress, SKINS_48, type SkinSeriesId } from '@/data/skinsCatalog48'
 import type { PlatformAdapter } from './platform'
 
 const STORAGE_KEY = 'maomao_player_v1'
@@ -205,7 +205,7 @@ export class PlayerState {
   }
 
   getUnlockableSkinCount(): number {
-    return SKINS_24.filter((s) => !this.data.ownedPets.includes(s.id) && this.data.coins >= s.price).length
+    return SKINS_48.filter((s) => !this.data.ownedPets.includes(s.id) && this.data.coins >= s.price).length
   }
 
   claimSeriesReward(seriesId: SkinSeriesId): { ok: boolean; overflowToast: string | null } {

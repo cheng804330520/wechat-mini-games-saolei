@@ -1,5 +1,5 @@
 import { JELLY_TILES_10 } from '@/core/jellyTilesAndBounce'
-import { SKINS_24, SKINS_BY_ID } from '@/data/skinsCatalog24'
+import { SKINS_48, SKINS_BY_ID } from '@/data/skinsCatalog48'
 import { ensureSkinsSubpackageLoaded } from '@/data/Sprite20Player'
 import type { PlatformAdapter } from './platform'
 
@@ -36,8 +36,8 @@ export class AssetStore {
       )
     }
 
-    // Preload all 24 lightweight PNG thumbs (instant shop open + subpackage fallback)
-    for (const skin of SKINS_24) {
+    // Preload all 48 lightweight PNG thumbs (instant shop open + subpackage fallback)
+    for (const skin of SKINS_48) {
       tasks.push(
         platform
           .createImage(skin.thumbPath)
@@ -72,7 +72,7 @@ export class AssetStore {
     this.loadingSheets.add(petId)
     try {
       if (!skin.inMainPackage) {
-        const ok = await ensureSkinsSubpackageLoaded()
+        const ok = await ensureSkinsSubpackageLoaded(skin.subpackage)
         if (!ok) return undefined
       }
       const img = await this.platform.createImage(skin.sheet20Path)
