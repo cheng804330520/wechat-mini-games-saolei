@@ -17,8 +17,18 @@ export class AssetStore {
     this.platform = platform
     const tasks: Promise<void>[] = []
 
-    // Preload 3D Home Logo + 5 Side Capsule Icons
-    const uiKeys = ['logo_maomao', 'icon_skin', 'icon_gift', 'icon_checkin', 'icon_daily', 'icon_tutorial']
+    // Preload 3D Home Logo + 5 Side Capsule Icons + 3 In-Game Tool Icons
+    const uiKeys = [
+      'logo_maomao',
+      'icon_skin',
+      'icon_gift',
+      'icon_checkin',
+      'icon_daily',
+      'icon_tutorial',
+      'icon_tool_undo',
+      'icon_tool_hint',
+      'icon_tool_colorblind'
+    ]
     for (const k of uiKeys) {
       tasks.push(
         platform

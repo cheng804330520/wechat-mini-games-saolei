@@ -1,0 +1,127 @@
+/**
+ * 《猫猫藏哪啦》局内商业级 UI 升级样式（顶部微信胶囊避让 + 奶油糖果规则卡 + 立体棋盘托盘 + 3D道具底座）
+ */
+
+/* 1. 局内顶部状态栏：右侧严格留出 102px 避开微信小游戏胶囊 (... | ◎)，绝不重叠！ */
+.ingame-topbar {
+  width: 100%;
+  padding: 10px 104px 6px 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 2. 合并式奶油白糖果规则横卡（取代原来 3 个分散细碎白框，紧贴棋盘上方消除大白洞） */
+.ingame-rule-banner {
+  width: min(92%, 356px);
+  margin: 8px auto 12px;
+  background: linear-gradient(180deg, #FFFFFF 0%, #F7FBFF 100%);
+  border: 2.5px solid #CFE3F5;
+  border-radius: 18px;
+  box-shadow: 0 4px 0 #BDD5EC, 0 8px 18px rgba(45, 75, 110, 0.10);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  overflow: hidden;
+}
+.ingame-rule-item {
+  padding: 9px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  text-align: center;
+  position: relative;
+}
+.ingame-rule-item:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: 18%;
+  height: 64%;
+  width: 1.5px;
+  background: #DFECF7;
+}
+.ingame-rule-item .rule-strong {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #2B4C7E;
+  line-height: 1.25;
+}
+.ingame-rule-item .rule-sub {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #6B829E;
+}
+
+/* 3. 3D 糖果礼盒感棋盘托盘（托住 3D 果冻块，彻底告别扁平白纸板） */
+.ingame-board-tray {
+  background: linear-gradient(180deg, #FFFFFF 0%, #F1F8F3 100%);
+  border: 3px solid #D9EDE0;
+  border-radius: 26px;
+  padding: 11px;
+  box-shadow:
+    0 8px 0 #C6E2D0,
+    0 16px 32px rgba(45, 88, 62, 0.14),
+    inset 0 2px 6px rgba(255, 255, 255, 0.9);
+}
+
+/* 4. 底部 3D 游戏道具底座（对标一线休闲大作：大图标 + 底部立体厚度 + 醒目数字胶囊） */
+.ingame-tool-dock {
+  width: min(92%, 356px);
+  margin: 14px auto 12px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+.tool-prop-card {
+  position: relative;
+  border-radius: 22px;
+  padding: 10px 6px 9px;
+  background: linear-gradient(180deg, #FFFFFF 0%, #F5FAFF 100%);
+  border: 2.5px solid #D6E7F6;
+  box-shadow: 0 5px 0 #C0D8EE, 0 10px 18px rgba(45, 75, 110, 0.12);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+.tool-prop-card:active {
+  transform: translateY(3px) scale(0.96);
+  box-shadow: 0 2px 0 #C0D8EE;
+}
+.tool-prop-card.is-hint {
+  background: linear-gradient(180deg, #FFFDF5 0%, #FFF3D4 100%);
+  border-color: #FFD57E;
+  box-shadow: 0 5px 0 #E6B450, 0 10px 18px rgba(230, 160, 30, 0.18);
+}
+.tool-prop-card.is-active {
+  background: linear-gradient(180deg, #F2FFF7 0%, #D9F7E5 100%);
+  border-color: #6CD498;
+  box-shadow: 0 5px 0 #42B472;
+}
+.tool-prop-card img.tool-icon {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.16));
+}
+.tool-prop-card .tool-badge {
+  min-width: 58px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #2994F2;
+  color: #FFFFFF;
+  font-size: 13px;
+  font-weight: 800;
+  text-align: center;
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.14);
+}
+.tool-prop-card.is-hint .tool-badge {
+  background: linear-gradient(180deg, #FF9E3D 0%, #F0731A 100%);
+}
+.tool-prop-card.is-active .tool-badge {
+  background: #2BB669;
+}

@@ -1266,121 +1266,105 @@ export class MaomaoCanvasApp {
         }
       })
     } else {
-      // Top HUD: Back (with exit confirm) + Level + Hearts + Pause + Quick Mute
-      this.drawPillBg(12, top, 34, 32)
-      drawBackArrow(ctx, 29, top + 16, 7)
-      this.addHit('back_home', 12, top, 34, 32, () => {
+      // Top HUD Row 1: strictly left-aligned with 102px right safe-zone for WeChat capsule (... | ◎)
+      this.drawPillBg(12, top, 34, 34)
+      drawBackArrow(ctx, 29, top + 17, 7)
+      this.addHit('back_home', 12, top, 34, 34, () => {
         healingAudio.playSfx('click')
         this.modal = 'exitConfirm'
       })
 
       const title = this.isDaily ? '每日挑战 7×7' : `第 ${this.level.id} 关${this.level.relax ? ' · 轻松' : ''}`
-      this.drawPillText(52, top, 114, 34, title, 'rgba(255,255,255,0.95)', '#4E342E', 15.5)
+      this.drawPillText(52, top, 114, 34, title, 'rgba(255,255,255,0.96)', '#4E342E', 15)
 
-      this.drawPillBg(168, top, 60, 32)
-      drawHeartIcon(ctx, 186, top + 16, 7, this.engine.hearts >= 1)
-      drawHeartIcon(ctx, 210, top + 16, 7, this.engine.hearts >= 2)
+      this.drawPillBg(172, top, 56, 34)
+      drawHeartIcon(ctx, 189, top + 17, 7, this.engine.hearts >= 1)
+      drawHeartIcon(ctx, 211, top + 17, 7, this.engine.hearts >= 2)
 
-      this.drawPillBg(234, top, 34, 32)
-      drawPauseIcon(ctx, 251, top + 16, 7)
-      this.addHit('game_pause', 234, top, 34, 32, () => {
+      this.drawPillBg(234, top, 34, 34)
+      drawGearIcon(ctx, 251, top + 17, 8)
+      this.addHit('game_pause', 234, top, 34, 34, () => {
         healingAudio.playSfx('click')
         this.modal = 'pause'
       })
 
-      this.drawPillBg(274, top, 34, 32)
-      drawVolumeIcon(ctx, 291, top + 16, 8, !this.player.data.bgmOn && !this.player.data.sfxOn)
-      this.addHit('game_mute', 274, top, 34, 32, () => this.toggleQuickMute())
-
-      // Sub status: Remaining countdown + timer + ? help icon
-      const subY = top + 40
+      // Top HUD Row 2: centered [🐾 剩余：X] + [⏱ 00:00] + [? 规则]
+      const subY = top + 42
       const sec = Math.floor(this.elapsedMs / 1000)
       const m = String(Math.floor(sec / 60)).padStart(2, '0')
       const s = String(sec % 60).padStart(2, '0')
       const remaining = Math.max(0, this.level.size - this.engine.getFoundCount())
-      this.drawPillText(W / 2 - 122, subY, 114, 26, `剩余：${remaining}`, 'rgba(255,255,255,0.9)', '#4E342E', 15)
-      this.drawPillText(W / 2 - 2, subY, 78, 26, `${m}:${s}`, 'rgba(255,255,255,0.88)', '#795548', 14.5)
-      this.drawPillText(W / 2 + 84, subY, 32, 26, '?', 'rgba(255,255,255,0.92)', '#0284C7', 15)
-      this.addHit('top_help', W / 2 + 84, subY, 32, 26, () => {
+      this.drawPillText(W / 2 - 140, subY, 118, 28, `🐾 剩余：${remaining}`, 'rgba(255,255,255,0.94)', '#4E342E', 14.5)
+      this.drawPillText(W / 2 - 14, subY, 84, 28, `⏱ ${m}:${s}`, 'rgba(255,255,255,0.92)', '#795548', 14)
+      this.drawPillText(W / 2 + 78, subY, 62, 28, '? 规则', 'rgba(255,255,255,0.94)', '#0284C7', 14)
+      this.addHit('top_help', W / 2 + 78, subY, 62, 28, () => {
         healingAudio.playSfx('click')
         this.modal = 'guide'
       })
     }
 
-    const subY = top + 40
+    const subY = top + 42
 
-    // 3x3 Visual Mini Rules Bar (HIDDEN during Level 0 onboarding so top bubble never overlaps!)
-    const ruleY = subY + 32
-    const cardH = 46
+    // Compute tight board tray + rule banner coordinates (no awkward vertical gap!)
+    const dockReserve = 104
+    const cardH = 44
+    const topStart = subY + 36
+    const maxBoard = Math.min(W - 24, H - topStart - cardH - 12 - dockReserve)
+    const trayPad = 11
+    const trayX = (W - maxBoard) / 2
+    const availH = H - topStart - dockReserve
+    const groupH = cardH + 12 + maxBoard
+    const ruleY = topStart + Math.max(0, Math.floor((availH - groupH) * 0.38))
+    const trayY = ruleY + cardH + 12
+
+    // Unified Cream-White Candy Rule Banner (.ingame-rule-banner), 12px above board tray
     if (this.level.id !== 0 && this.onboardingStep === 'DONE') {
-      const cardW = (W - 36) / 3
-      const ruleSpecs = [
-        { label: '每色块1只', mode: 'region' },
-        { label: '每行每列1只', mode: 'line' },
-        { label: '周围8格不碰', mode: 'adj' }
-      ]
-      ruleSpecs.forEach((spec, idx) => {
-        const rx = 12 + idx * (cardW + 6)
-        this.roundRect(rx, ruleY, cardW, cardH, 10)
-        ctx.fillStyle = 'rgba(255,255,255,0.92)'
-        ctx.fill()
+      const bw = Math.min(W - 24, 356)
+      const bx = (W - bw) / 2
+      // 3D bottom lip
+      this.roundRect(bx, ruleY + 4, bw, cardH, 18)
+      ctx.fillStyle = '#BDD5EC'
+      ctx.fill()
+      // Card body
+      this.roundRect(bx, ruleY, bw, cardH, 18)
+      const gRule = ctx.createLinearGradient(bx, ruleY, bx, ruleY + cardH)
+      gRule.addColorStop(0, '#FFFFFF')
+      gRule.addColorStop(1, '#F7FBFF')
+      ctx.fillStyle = gRule
+      ctx.fill()
+      ctx.strokeStyle = '#CFE3F5'
+      ctx.lineWidth = 2.5
+      ctx.stroke()
 
-        const gx = rx + 6
-        const gy = ruleY + 6
-        const cs = 10
-        const gp = 1.5
-        for (let rr = 0; rr < 3; rr++) {
-          for (let cc = 0; cc < 3; cc++) {
-            const cx = gx + cc * (cs + gp)
-            const cy = gy + rr * (cs + gp)
-            let fill = '#E2ECE7'
-            let isPet = false
-            let isX = false
-            if (spec.mode === 'region') {
-              fill = rr === 0 || (rr === 1 && cc === 0) ? '#52D938' : '#FFE02E'
-              if (rr === 0 && cc === 0) isPet = true
-              else if (rr === 0 || (rr === 1 && cc === 0)) isX = true
-            } else if (spec.mode === 'line') {
-              fill = rr === 1 || cc === 1 ? '#2EB8FF' : '#E8F4FD'
-              if (rr === 1 && cc === 1) isPet = true
-              else if (rr === 1 || cc === 1) isX = true
-            } else {
-              fill = rr === 1 && cc === 1 ? '#FF7A1A' : '#FFE4CC'
-              if (rr === 1 && cc === 1) isPet = true
-              else isX = true
-            }
-            ctx.fillStyle = fill
-            ctx.fillRect(cx, cy, cs, cs)
-            if (isPet) {
-              const pImg = this.assets.getThumb(this.player.data.equippedPet)
-              if (pImg) ctx.drawImage(pImg, cx - 1, cy - 1, cs + 2, cs + 2)
-            } else if (isX) {
-              ctx.fillStyle = 'rgba(34,48,60,0.68)'
-              ctx.font = 'bold 8px sans-serif'
-              ctx.textAlign = 'center'
-              ctx.textBaseline = 'middle'
-              ctx.fillText('×', cx + cs / 2, cy + cs / 2 + 0.5)
-            }
-          }
+      const labels = ['每色块 1 只', '每行每列 1 只', '周围 8 格不碰']
+      const colW = bw / 3
+      ctx.font = this.fBody(13.5, 800)
+      ctx.fillStyle = '#2B4C7E'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      labels.forEach((lbl, idx) => {
+        ctx.fillText(lbl, bx + colW * (idx + 0.5), ruleY + cardH / 2)
+        if (idx < 2) {
+          ctx.fillStyle = '#DFECF7'
+          ctx.fillRect(bx + colW * (idx + 1) - 0.75, ruleY + 8, 1.5, cardH - 16)
+          ctx.fillStyle = '#2B4C7E'
         }
-
-        ctx.fillStyle = '#4E342E'
-        ctx.font = this.fDisp(10.5, 700)
-        ctx.textAlign = 'left'
-        ctx.textBaseline = 'middle'
-        ctx.fillText(spec.label, rx + 43, ruleY + cardH / 2)
       })
     }
 
-    // ABSOLUTELY LOCKED Board Tray coordinates (zero shift when tutorial/hint toggles)
-    const fixedTop = ruleY + cardH + 16
-    const maxBoard = Math.min(W - 24, H - fixedTop - 86)
-    const trayPad = 10
-    const trayX = (W - maxBoard) / 2
-    const trayY = fixedTop + Math.max(0, (H - fixedTop - 82 - maxBoard) / 2)
-    this.roundRect(trayX, trayY, maxBoard, maxBoard, 20)
-    ctx.fillStyle = 'rgba(255,255,255,0.92)'
+    // 3D Candy Gift-Box Board Tray (.ingame-board-tray)
+    this.roundRect(trayX, trayY + 8, maxBoard, maxBoard, 26)
+    ctx.fillStyle = '#C6E2D0'
     ctx.fill()
+    this.roundRect(trayX, trayY, maxBoard, maxBoard, 26)
+    const gTray = ctx.createLinearGradient(trayX, trayY, trayX, trayY + maxBoard)
+    gTray.addColorStop(0, '#FFFFFF')
+    gTray.addColorStop(1, '#F1F8F3')
+    ctx.fillStyle = gTray
+    ctx.fill()
+    ctx.strokeStyle = '#D9EDE0'
+    ctx.lineWidth = 3
+    ctx.stroke()
 
     const gridSize = maxBoard - trayPad * 2
     const n = this.level.size
@@ -1540,35 +1524,67 @@ export class MaomaoCanvasApp {
       }
       return
     }
-    const tbW = (W - 56) / 3
+    // Bottom 3D Game Tool Prop Dock (.ingame-tool-dock + .tool-prop-card)
+    const dockW = Math.min(W - 24, 356)
+    const dockX = (W - dockW) / 2
+    const dockGap = 12
+    const tbW = (dockW - dockGap * 2) / 3
+    const propH = 76
+    const propY = H - propH - 14
 
-    this.drawPillBg(16, barY, tbW, 44)
-    drawUndoIcon(ctx, 16 + tbW * 0.28, barY + 22, 8)
-    ctx.fillStyle = '#4E342E'
-    ctx.font = this.fDisp(14.5, 800)
-    ctx.textAlign = 'left'
-    ctx.textBaseline = 'middle'
-    ctx.fillText('撤回', 16 + tbW * 0.44, barY + 22)
-    this.addHit('tool_undo', 16, barY, tbW, 44, () => {
+    const drawToolPropCard = (
+      id: string,
+      x: number,
+      iconKey: string,
+      badgeText: string,
+      variant: 'default' | 'hint' | 'active',
+      onTap: () => void
+    ) => {
+      const lipCol = variant === 'hint' ? '#E6B450' : variant === 'active' ? '#42B472' : '#C0D8EE'
+      const borderCol = variant === 'hint' ? '#FFD57E' : variant === 'active' ? '#6CD498' : '#D6E7F6'
+      const bgTop = variant === 'hint' ? '#FFFDF5' : variant === 'active' ? '#F2FFF7' : '#FFFFFF'
+      const bgBot = variant === 'hint' ? '#FFF3D4' : variant === 'active' ? '#D9F7E5' : '#F5FAFF'
+      const badgeBg = variant === 'hint' ? '#F58525' : variant === 'active' ? '#2BB669' : '#2994F2'
+
+      // 5px 3D bottom lip
+      this.roundRect(x, propY + 5, tbW, propH, 22)
+      ctx.fillStyle = lipCol
+      ctx.fill()
+      // Card body
+      this.roundRect(x, propY, tbW, propH, 22)
+      const gCard = ctx.createLinearGradient(x, propY, x, propY + propH)
+      gCard.addColorStop(0, bgTop)
+      gCard.addColorStop(1, bgBot)
+      ctx.fillStyle = gCard
+      ctx.fill()
+      ctx.strokeStyle = borderCol
+      ctx.lineWidth = 2.5
+      ctx.stroke()
+
+      const img = this.assets.getUiImage(iconKey)
+      if (img) {
+        ctx.drawImage(img, x + (tbW - 42) / 2, propY + 5, 42, 42)
+      }
+      // Colored capsule badge
+      const bw = Math.min(tbW - 14, 88)
+      this.drawPillText(x + (tbW - bw) / 2, propY + propH - 25, bw, 20, badgeText, badgeBg, '#FFFFFF', 12.5)
+      this.addHit(id, x, propY, tbW, propH + 5, onTap)
+    }
+
+    drawToolPropCard('tool_undo', dockX, 'icon_tool_undo', '撤回', 'default', () => {
       if (this.engine?.undo()) {
         this.vibrate('light')
         this.persistRunIfMain()
       }
     })
 
-    const hintX = 28 + tbW
     const isFreeStep6 = this.onboardingStep === 'STEP6_FREE_FINISH_TWO'
-    this.drawPillBg(hintX, barY, tbW, 44, '#FFF7DB')
-    drawBulbIcon(ctx, hintX + tbW * 0.2, barY + 22, 8)
-    ctx.fillStyle = '#B56E00'
-    ctx.font = this.fDisp(14, 800)
     const hintLbl = isFreeStep6
       ? '免费提示'
       : this.player.data.hints > 0
         ? `提示 ${this.player.data.hints}/${HINT_STOCK_CAP}`
         : '提示(广告)'
-    ctx.fillText(hintLbl, hintX + tbW * 0.34, barY + 22)
-    this.addHit('tool_hint', hintX, barY, tbW, 44, () => {
+    drawToolPropCard('tool_hint', dockX + tbW + dockGap, 'icon_tool_hint', hintLbl, 'hint', () => {
       if (!this.engine) return
       if (isFreeStep6) {
         this.triggerDirectHint()
@@ -1587,15 +1603,20 @@ export class MaomaoCanvasApp {
       this.triggerDirectHint()
     })
 
-    const cbX = 40 + tbW * 2
     const cbOn = this.player.data.colorblind
-    this.drawPillText(cbX, barY, tbW, 44, cbOn ? '色盲：开' : '色盲模式', cbOn ? '#52D938' : 'rgba(255,255,255,0.95)', cbOn ? '#FFFFFF' : '#4E342E', 14)
-    this.addHit('tool_cb', cbX, barY, tbW, 44, () => {
-      this.player.data.colorblind = !this.player.data.colorblind
-      this.player.save()
-      this.vibrate('light')
-      this.showToast(this.player.data.colorblind ? '已开启色盲符号辅助' : '已关闭色盲符号辅助')
-    })
+    drawToolPropCard(
+      'tool_cb',
+      dockX + (tbW + dockGap) * 2,
+      'icon_tool_colorblind',
+      cbOn ? '纹路：开' : '纹路：关',
+      cbOn ? 'active' : 'default',
+      () => {
+        this.player.data.colorblind = !this.player.data.colorblind
+        this.player.save()
+        this.vibrate('light')
+        this.showToast(this.player.data.colorblind ? '已开启色盲浮雕纹路' : '已关闭色盲浮雕纹路')
+      }
+    )
   }
 
   private triggerDirectHint() {
@@ -2437,15 +2458,28 @@ export class MaomaoCanvasApp {
         })
       })
     } else if (this.modal === 'pause') {
-      ctx.font = '900 20px sans-serif'
-      ctx.fillText('游戏已暂停', W / 2, cy + 54)
-      ctx.font = '600 13px sans-serif'
-      ctx.fillStyle = '#475569'
-      ctx.fillText('计时器已暂停，随时可以继续推理~', W / 2, cy + 96)
-      this.drawPillText(cx + 24, cy + 140, cw - 48, 46, '继续游戏', '#52D938', '#FFFFFF')
-      this.addHit('pause_resume', cx + 24, cy + 140, cw - 48, 46, () => { this.modal = '' })
-      this.drawPillText(cx + 24, cy + 200, cw - 48, 44, '返回主页（保留进度）', '#F1F5F9', '#475569')
-      this.addHit('pause_home', cx + 24, cy + 200, cw - 48, 44, () => {
+      ctx.font = this.fDisp(20, 900)
+      ctx.fillStyle = '#4E342E'
+      ctx.fillText('设置与暂停', W / 2, cy + 48)
+      ctx.font = this.fBody(13.5, 600)
+      ctx.fillStyle = '#795548'
+      ctx.fillText('计时器已暂停，随时可以继续推理~', W / 2, cy + 84)
+      const muted = !this.player.data.bgmOn && !this.player.data.sfxOn
+      this.drawPillText(
+        cx + 24,
+        cy + 112,
+        cw - 48,
+        42,
+        muted ? '🔇 音乐与音效：已静音（点此开启）' : '🔊 音乐与音效：已开启（点此静音）',
+        muted ? '#F1F5F9' : '#E0F2FE',
+        muted ? '#64748B' : '#0284C7',
+        14.5
+      )
+      this.addHit('pause_mute', cx + 24, cy + 112, cw - 48, 42, () => this.toggleQuickMute())
+      this.drawPillText(cx + 24, cy + 166, cw - 48, 46, '继续游戏', '#52D938', '#FFFFFF', 18)
+      this.addHit('pause_resume', cx + 24, cy + 166, cw - 48, 46, () => { this.modal = '' })
+      this.drawPillText(cx + 24, cy + 224, cw - 48, 44, '返回主页（保留进度）', '#F1F5F9', '#475569', 15)
+      this.addHit('pause_home', cx + 24, cy + 224, cw - 48, 44, () => {
         this.persistRunIfMain()
         this.scene = 'home'
         this.modal = ''
