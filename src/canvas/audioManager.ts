@@ -14,9 +14,18 @@ export type SfxName =
   | 'pet_pig'
   | 'pet_dog'
   | 'pet_up'
+  | 'reveal_pop'
   | 'reveal_sr'
   | 'reveal_ssr'
   | 'reveal_sp'
+
+const CRISP_SFX_FILE_MAP: Partial<Record<SfxName, string>> = {
+  x: 'sfx_cross_crisp.mp3',
+  clear: 'sfx_uncross_crisp.mp3',
+  click: 'sfx_btn_crisp.mp3',
+  coin: 'sfx_coin_fly_crisp.mp3',
+  reveal_pop: 'sfx_reveal_pop_crisp.mp3',
+}
 
 const BGM_BASE_VOL = 0.28
 const BGM_DUCK_VOL = 0.13
@@ -120,26 +129,28 @@ class HealingAudioManager {
     else if (skin.sfxType === 'dog') sfx = 'pet_dog'
     else if (skin.sfxType === 'pig') sfx = 'pet_pig'
     else sfx = 'pet_up'
+    this.playSfx('reveal_pop', false, 1.0)
     this.playSfx(sfx, true, skin.sfxPitchBase)
     if (skin.rarity === 'SR') this.playSfx('reveal_sr', true, 1.0)
     else if (skin.rarity === 'SSR') this.playSfx('reveal_ssr', true, 1.0)
     else if (skin.rarity === 'SP') this.playSfx('reveal_sp', true, 1.0)
   }
 
-  public playSfx(name: SfxName, duckBgm = false, pitchBase = 1.0) {
+  public playSfx(name: SfxName, duckBgm = false, pitchBase = 1.0, exactPitch = false) {
     if (!this.sfxEnabled) return
     this.unlockOnFirstGesture()
-    const src = this.resolveSrc(`sfx_${name}.mp3`)
+    const file = CRISP_SFX_FILE_MAP[name] || `sfx_${name}.mp3`
+    const src = this.resolveSrc(file)
     let ctx = this.sfxPool.get(name)
     if (!ctx) {
       ctx = this.createCtx(src, false)
       this.sfxPool.set(name, ctx)
     }
 
-    // Apply skin.sfxPitchBase with ±5% random pitch jitter
+    // Apply exact pitch (e.g. swipe combo scale) or skin.sfxPitchBase with ±5% random pitch jitter
     try {
-      const jitter = pitchBase * (0.95 + Math.random() * 0.1)
-      if ('playbackRate' in ctx) ctx.playbackRate = Math.max(0.5, Math.min(2.0, jitter))
+      const rate = exactPitch ? pitchBase : pitchBase * (0.95 + Math.random() * 0.1)
+      if ('playbackRate' in ctx) ctx.playbackRate = Math.max(0.5, Math.min(2.0, rate))
     } catch {
       // ignore
     }

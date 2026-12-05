@@ -49,6 +49,7 @@ export interface PlayerData extends EconomyProfile {
   vibrateOn: boolean
   dailyRecords: Record<string, number>
   retention: RetentionSaveState
+  bestStreak: number
   savedRun: SavedRun | null
 }
 
@@ -78,6 +79,7 @@ const DEFAULT_DATA: PlayerData = {
   vibrateOn: true,
   dailyRecords: {},
   retention: createDefaultRetentionState(),
+  bestStreak: 0,
   savedRun: null
 }
 
@@ -121,7 +123,8 @@ export class PlayerState {
 
   // Clear save WITHOUT clearing DAILY_LOCK_STORAGE_KEY (anti-farming)
   clearSave() {
-    this.data = { ...DEFAULT_DATA, lastEnergyTs: Date.now() }
+    this.data = { ...DEFAULT_DATA, retention: createDefaultRetentionState(), lastEnergyTs: Date.now() }
+    this.platform.storageSet(TUTORIAL_DONE_KEY, '')
     this.save()
   }
 
@@ -272,6 +275,9 @@ export class PlayerState {
     }
     const beforeHints = this.data.hints
     const res = settleLevelVictory(this.data)
+    if (this.data.winStreak > (this.data.bestStreak || 0)) {
+      this.data.bestStreak = this.data.winStreak
+    }
     let overflowToast: string | null = null
     if (res.chestOpened) {
       this.data.hints = beforeHints
