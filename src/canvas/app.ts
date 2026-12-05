@@ -926,7 +926,7 @@ export class MaomaoCanvasApp {
       const tw = Math.min(maxW, Math.max(120, longest + padX * 2))
       const th = showLines.length > 1 ? 46 : 32
       const tx = (W - tw) / 2
-      const ty = Math.max(8, this.p.safeTop - 4)
+      const ty = Math.max(70, this.p.safeTop + 54)
       this.roundRect(tx, ty, tw, th, 16)
       ctx.fillStyle = 'rgba(15, 23, 42, 0.94)'
       ctx.fill()
@@ -1171,7 +1171,7 @@ export class MaomaoCanvasApp {
     // 3x3 Visual Mini Rules Bar (HIDDEN during Level 0 onboarding so top bubble never overlaps!)
     const ruleY = subY + 32
     const cardH = 46
-    if (this.level.id !== 0) {
+    if (this.level.id !== 0 && this.onboardingStep === 'DONE') {
       const cardW = (W - 36) / 3
       const ruleSpecs = [
         { label: '每色块1只', mode: 'region' },

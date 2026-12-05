@@ -126,7 +126,7 @@ export const TUTORIAL_STEPS: Record<Exclude<TutorialStepId, 'DONE'>, TutorialSte
   },
   STEP5_DOUBLE_TAP_LAST_RED: {
     id: 'STEP5_DOUBLE_TAP_LAST_RED',
-    topBannerText: '只剩最后的红色格子了，**连点两下**放萌宠吧',
+    topBannerText: '只剩最后的蓝色格子了，**连点两下**放萌宠吧',
     allowedCells: [{ r: 3, c: 2 }],
     highlightCells: [{ r: 3, c: 2 }],
     handAnim: { type: 'double_tap', path: [{ r: 3, c: 2 }] },
