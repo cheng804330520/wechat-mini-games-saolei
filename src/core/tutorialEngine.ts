@@ -1,3 +1,4 @@
+import { getColorName } from './hintEngine'
 import type { CellState, LevelData, TutorialStep } from './types'
 
 export class TutorialEngine {
@@ -28,10 +29,11 @@ export class TutorialEngine {
   private getLevel1Step(board: CellState[][]): TutorialStep | null {
     // Step 1: Single cell (2,0)
     if (board[2][0] !== 2) {
+      const c1 = getColorName(this.level.regions[2][0])
       return {
         stepIndex: 1,
         totalSteps: 4,
-        text: '单格颜色必有猫！快速双击黄色方块翻开它',
+        text: `单格颜色必有猫！快速双击${c1}方块翻开它`,
         action: 'reveal',
         highlightCells: [[2, 0]],
         fingerCell: [2, 0]
@@ -50,23 +52,25 @@ export class TutorialEngine {
         dashedCells: step2Targets
       }
     }
-    // Step 3: Blue region unique cell (3,2)
+    // Step 3: Unique cell (3,2)
     if (board[3][2] !== 2) {
+      const c3 = getColorName(this.level.regions[3][2])
       return {
         stepIndex: 3,
         totalSteps: 4,
-        text: '蓝色只剩这 1 个空位了！快速双击翻开第 2 只猫猫',
+        text: `${c3}只剩这 1 个空位了！快速双击翻开第 2 只猫猫`,
         action: 'reveal',
         highlightCells: [[3, 2]],
         fingerCell: [3, 2]
       }
     }
-    // Step 4: Green region safe cell (0,1)
+    // Step 4: Safe cell (0,1)
     if (board[0][1] !== 2) {
+      const c4 = getColorName(this.level.regions[0][1])
       return {
         stepIndex: 4,
         totalSteps: 4,
-        text: '顶行绿色唯一安全格就是它！双击翻开，最后 1 只交给你啦~',
+        text: `顶行${c4}唯一安全格就是它！双击翻开，最后 1 只交给你啦~`,
         action: 'reveal',
         highlightCells: [[0, 1]],
         fingerCell: [0, 1]
@@ -104,10 +108,11 @@ export class TutorialEngine {
     const colOthers: [number, number][] = [[2, 0], [3, 0], [4, 0]]
     const done = colOthers.every(([r, c]) => board[r][c] === 1)
     if (done) return null
+    const cname = getColorName(this.level.regions[0][0])
     return {
       stepIndex: 1,
       totalSteps: 1,
-      text: '新技巧「区块锁列」：左上绿色全在第1列，先把第1列其余3格划 × 排除！',
+      text: `新技巧「区块锁列」：左上${cname}全在第1列，先把第1列其余3格划 × 排除！`,
       action: 'markX',
       highlightCells: [[0, 0], [1, 0]],
       dashedCells: colOthers
@@ -120,10 +125,11 @@ export class TutorialEngine {
     const rowOthers: [number, number][] = [[0, 0], [0, 1], [0, 2], [0, 3]]
     const done = rowOthers.every(([r, c]) => board[r][c] === 1)
     if (done) return null
+    const cname = getColorName(this.level.regions[0][4])
     return {
       stepIndex: 1,
       totalSteps: 1,
-      text: '新技巧「区块锁行」：右上绿色全在第1行，先把第1行其余4格划 × 排除！',
+      text: `新技巧「区块锁行」：右上${cname}全在第1行，先把第1行其余4格划 × 排除！`,
       action: 'markX',
       highlightCells: [[0, 4], [0, 5]],
       dashedCells: rowOthers

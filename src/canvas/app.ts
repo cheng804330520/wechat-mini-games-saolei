@@ -603,8 +603,14 @@ export class MaomaoCanvasApp {
     this.roundRect(x, y, s, s, 15)
     ctx.fillStyle = bg
     ctx.fill()
-    this.roundRect(x + 6, y + 4, s - 12, 14, 7)
-    ctx.fillStyle = 'rgba(255,255,255,0.36)'
+    // Soft top-left radial oval jelly gloss
+    const gloss = ctx.createRadialGradient(x + 15, y + 12, 1, x + 15, y + 12, 20)
+    gloss.addColorStop(0, 'rgba(255,255,255,0.62)')
+    gloss.addColorStop(0.6, 'rgba(255,255,255,0.16)')
+    gloss.addColorStop(1, 'rgba(255,255,255,0)')
+    ctx.fillStyle = gloss
+    ctx.beginPath()
+    ctx.ellipse(x + 15, y + 12, 13, 7.5, -0.35, 0, Math.PI * 2)
     ctx.fill()
 
     drawIcon(ctx, x + s / 2, y + 21)
