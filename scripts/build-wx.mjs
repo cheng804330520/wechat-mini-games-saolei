@@ -27,7 +27,13 @@ fs.writeFileSync(
     {
       deviceOrientation: 'portrait',
       showStatusBar: false,
-      navigationBarTextStyle: 'black'
+      navigationBarTextStyle: 'black',
+      subpackages: [
+        {
+          name: 'skins',
+          root: 'subpackages/skins/'
+        }
+      ]
     },
     null,
     2
@@ -50,6 +56,21 @@ fs.writeFileSync(
   )
 )
 
-fs.cpSync(path.join(ROOT, 'src', 'static'), path.join(OUT, 'static'), { recursive: true })
+// Main package assets: audio + 4 initial 20f sheets + 24 thumbs (well under 4MB limit)
+fs.cpSync(path.join(ROOT, 'src', 'static', 'audio'), path.join(OUT, 'static', 'audio'), { recursive: true })
+fs.cpSync(path.join(ROOT, 'src', 'static', 'assets', 'main_pkg'), path.join(OUT, 'assets', 'main_pkg'), { recursive: true })
+fs.cpSync(path.join(ROOT, 'src', 'static', 'assets', 'thumbs'), path.join(OUT, 'assets', 'thumbs'), { recursive: true })
 
-console.log('WeChat Mini Game build complete -> dist/wx-minigame/')
+// Subpackage: 20 unlockable 20f sheets + empty game.js entry
+const subOut = path.join(OUT, 'subpackages', 'skins')
+fs.mkdirSync(subOut, { recursive: true })
+fs.cpSync(path.join(ROOT, 'src', 'static', 'subpackages', 'skins', 'sprites_20f'), path.join(subOut, 'sprites_20f'), {
+  recursive: true
+})
+fs.writeFileSync(path.join(subOut, 'game.js'), 'module.exports = {};\n')
+
+// Remove legacy unused folders in wx-minigame/static if present to keep main package slim
+fs.rmSync(path.join(OUT, 'static', 'pets'), { recursive: true, force: true })
+fs.rmSync(path.join(OUT, 'static', 'sprites'), { recursive: true, force: true })
+
+console.log('WeChat Mini Game build complete (with skins subpackage) -> dist/wx-minigame/')

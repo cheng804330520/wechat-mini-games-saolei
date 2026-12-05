@@ -1,4 +1,5 @@
 // Drop-in HealingAudioManager adapted for unified Canvas H5 (./audio/) & WeChat Mini Game (static/audio/)
+import { SKINS_BY_ID } from '@/data/skinsCatalog24'
 
 export type SfxName =
   | 'x'
@@ -108,13 +109,16 @@ class HealingAudioManager {
   }
 
   public playPetSfx(petId: string) {
-    if (petId === 'cat') this.playSfx('pet_cat', true)
-    else if (petId === 'pig') this.playSfx('pet_pig', true)
-    else if (petId === 'shiba') this.playSfx('pet_dog', true)
-    else this.playSfx('pet_up', true)
+    const skin = SKINS_BY_ID[petId] || SKINS_BY_ID.cat
+    let sfx: SfxName = 'pet_up'
+    if (skin.sfxType === 'cat') sfx = 'pet_cat'
+    else if (skin.sfxType === 'dog') sfx = 'pet_dog'
+    else if (skin.sfxType === 'pig') sfx = 'pet_pig'
+    else sfx = 'pet_up'
+    this.playSfx(sfx, true, skin.sfxPitchBase)
   }
 
-  public playSfx(name: SfxName, duckBgm = false) {
+  public playSfx(name: SfxName, duckBgm = false, pitchBase = 1.0) {
     if (!this.sfxEnabled) return
     this.unlockOnFirstGesture()
     const src = this.resolveSrc(`sfx_${name}.mp3`)
@@ -124,9 +128,10 @@ class HealingAudioManager {
       this.sfxPool.set(name, ctx)
     }
 
+    // Apply skin.sfxPitchBase with ±5% random pitch jitter
     try {
-      const jitter = 0.95 + Math.random() * 0.1
-      if ('playbackRate' in ctx) ctx.playbackRate = jitter
+      const jitter = pitchBase * (0.95 + Math.random() * 0.1)
+      if ('playbackRate' in ctx) ctx.playbackRate = Math.max(0.5, Math.min(2.0, jitter))
     } catch {
       // ignore
     }

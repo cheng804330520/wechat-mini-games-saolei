@@ -244,7 +244,7 @@ export function createWechatPlatform(): PlatformAdapter {
         const img = wxAny.createImage()
         img.onload = () => resolve(img)
         img.onerror = reject
-        img.src = `static/${src.replace(/^\.?\//, '')}`
+        img.src = src.replace(/^\.?\//, '')
       })
     },
     storageGet<T>(key: string, fallback: T): T {

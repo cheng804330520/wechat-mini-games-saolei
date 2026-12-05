@@ -1,10 +1,20 @@
-import { BG_THEMES, DOUBLE_TAP_MS, PET_SKINS } from '@/core/config'
+import { BG_THEMES, DOUBLE_TAP_MS } from '@/core/config'
 import { MAX_STAMINA } from '@/core/economyAndState'
 import { GameEngine } from '@/core/gameEngine'
 import { computeLogicalHint, JELLY_PALETTE, type LogicalHintResult } from '@/core/hintEngine'
 import { getDailyLevel, getLevelById, getMainLevelSync } from '@/core/levelLoader'
 import { TutorialEngine } from '@/core/tutorialEngine'
-import type { LevelData, PetSkin } from '@/core/types'
+import type { LevelData } from '@/core/types'
+import {
+  getSeriesProgress,
+  RARITY_STYLE,
+  SKIN_SERIES,
+  SKINS_24,
+  SKINS_BY_ID,
+  type SkinItem,
+  type SkinSeriesId
+} from '@/data/skinsCatalog24'
+import { CanvasSprite20Instance, ensureSkinsSubpackageLoaded } from '@/data/Sprite20Player'
 import { AssetStore } from './assets'
 import { healingAudio } from './audioManager'
 import {
@@ -74,8 +84,11 @@ export class MaomaoCanvasApp {
     | 'win'
     | 'revive'
     | 'energy' = ''
-  private pendingBuySkin: PetSkin | null = null
+  private pendingBuySkin: SkinItem | null = null
   private pendingNextLevel: number | null = null
+  private activeSkinTab: 'all' | SkinSeriesId = 'all'
+  private selectedShopPetId = 'cat'
+  private skinPage = 0
   private lastChestDisplay = '0/5'
   private adOverlayText = ''
 
@@ -100,9 +113,10 @@ export class MaomaoCanvasApp {
   private toastColor = ''
   private toastUntil = 0
 
-  // Pet animation (blink / act / idle glance)
-  private nextBlinkTs = 0
-  private blinkEndTs = 0
+  // 20-frame 12 FPS sprite players
+  private heroSprite = new CanvasSprite20Instance(12)
+  private shopPreviewSprite = new CanvasSprite20Instance(12)
+  private cellSprites = new Map<string, CanvasSprite20Instance>()
   private heroActUntil = 0
   private justRevealedKey = ''
   private justRevealedStart = 0
@@ -131,19 +145,21 @@ export class MaomaoCanvasApp {
   constructor(platform: PlatformAdapter) {
     this.p = platform
     this.player = new PlayerState(platform)
+    this.selectedShopPetId = this.player.data.equippedPet
+    this.shopPreviewSprite.playLoop()
     healingAudio.init(this.player.data.bgmOn, this.player.data.sfxOn, platform.isWechat)
     healingAudio.playBgm('home')
     this.now = Date.now()
     this.lastFrameTs = this.now
-    this.scheduleNextBlink(this.now)
     this.nextGlanceTs = this.now + 2800
     this.bindInput()
-    this.assets.preloadAll(platform)
+    this.assets.preloadAll(platform).then(() => {
+      const eq = SKINS_BY_ID[this.player.data.equippedPet]
+      if (eq && !eq.inMainPackage) {
+        this.assets.ensureSheet20(eq.id)
+      }
+    })
     this.loop()
-  }
-
-  private scheduleNextBlink(now: number) {
-    this.nextBlinkTs = now + 2200 + Math.random() * 2200
   }
 
   private toggleQuickMute() {
@@ -373,6 +389,9 @@ export class MaomaoCanvasApp {
       const key = `${r},${c}`
       this.justRevealedKey = key
       this.justRevealedStart = this.now
+      const sp = new CanvasSprite20Instance(12)
+      sp.playOnce()
+      this.cellSprites.set(key, sp)
       if (this.activeHint && this.activeHint.targetCell[0] === r && this.activeHint.targetCell[1] === c) {
         this.activeHint = null
       }
@@ -387,6 +406,7 @@ export class MaomaoCanvasApp {
       if (res.type === 'won') {
         healingAudio.playSfx('win', true)
         this.winGlowStart = this.now
+        this.cellSprites.forEach((s) => s.playLoop())
         this.player.markTutorialDone(this.level.id)
         this.spawnConfetti(this.p.width, this.p.height)
         setTimeout(() => {
@@ -451,6 +471,7 @@ export class MaomaoCanvasApp {
     this.claimed10x = false
     this.justRevealedKey = ''
     this.justRevealedStart = 0
+    this.cellSprites.clear()
     this.modal = ''
     this.scene = 'game'
     healingAudio.playBgm('play')
@@ -467,10 +488,12 @@ export class MaomaoCanvasApp {
       if (this.scene === 'game' && !this.modal && !this.adOverlayText && !this.isSpotlightVisible() && this.winGlowStart === 0) {
         this.elapsedMs += dt
       }
-      if (ts >= this.nextBlinkTs) {
-        this.blinkEndTs = ts + 145
-        this.scheduleNextBlink(ts)
+      // Update 20-frame 12 FPS sprite players
+      this.heroSprite.update(dt)
+      if (this.modal === 'skins' || this.modal === 'buyConfirm' || this.modal === 'win') {
+        this.shopPreviewSprite.update(dt)
       }
+      this.cellSprites.forEach((sp) => sp.update(dt))
       // Subtle idle glance for already-found pets every 2.5s ~ 4.5s
       if (this.scene === 'game' && this.engine && ts >= this.nextGlanceTs) {
         const found: string[] = []
@@ -524,18 +547,19 @@ export class MaomaoCanvasApp {
     acting: boolean,
     breathing: boolean,
     extraDx = 0,
-    extraRot = 0
+    extraRot = 0,
+    spriteInst?: CanvasSprite20Instance
   ) {
     const ctx = this.p.ctx
-    const sheet = this.assets.getPetSheet(petId)
-    const isBlink = this.now < this.blinkEndTs && !acting
+    const sheet20 = spriteInst ? this.assets.getSheet20(petId) : undefined
+    const thumb = this.assets.getThumb(petId)
 
     ctx.save()
     let dy = 0
     let sx = 1
     let sy = 1
     let rot = extraRot
-    if (acting) {
+    if (acting && !spriteInst) {
       rot = -0.05
       sx = 1.03
       sy = 0.98
@@ -550,20 +574,10 @@ export class MaomaoCanvasApp {
     ctx.rotate(rot)
     ctx.scale(sx, sy)
 
-    if (sheet && sheet.width >= 960) {
-      // 8-frame sprite sheet at 14 FPS (70ms/frame): 960x120 -> 120x120 per frame
-      let frame = 0
-      if (acting) {
-        frame = Math.floor(this.now / 70) % 8
-      } else if (isBlink) {
-        const blinkSeq = [0, 1, 2, 1, 0]
-        const elapsed = Math.max(0, 145 - (this.blinkEndTs - this.now))
-        frame = blinkSeq[Math.min(4, Math.floor((elapsed / 145) * 5))]
-      }
-      ctx.drawImage(sheet, frame * 120, 0, 120, 120, -size / 2, -size / 2, size, size)
-    } else {
-      const img = this.assets.getPetImage(petId, acting ? 'act' : isBlink ? 'blink' : 'idle')
-      if (img) ctx.drawImage(img, -size / 2, -size / 2, size, size)
+    if (spriteInst && sheet20 && sheet20.width >= 2800) {
+      spriteInst.draw(ctx, sheet20, -size / 2, -size / 2, size, size)
+    } else if (thumb) {
+      ctx.drawImage(thumb, -size / 2, -size / 2, size, size)
     }
     ctx.restore()
   }
@@ -849,7 +863,12 @@ export class MaomaoCanvasApp {
       '皮肤',
       '#F43F8E',
       '#BE125D',
-      () => { this.modal = 'skins' },
+      () => {
+        ensureSkinsSubpackageLoaded()
+        this.selectedShopPetId = this.player.data.equippedPet
+        this.shopPreviewSprite.playLoop()
+        this.modal = 'skins'
+      },
       unlockable > 0 ? String(unlockable) : undefined
     )
     this.drawJellySideBtn(
@@ -916,9 +935,10 @@ export class MaomaoCanvasApp {
     ctx.arc(W / 2, cy, 100, 0, Math.PI * 2)
     ctx.fill()
 
-    this.drawPet(this.player.data.equippedPet, W / 2, cy, 162, this.now < this.heroActUntil, true)
+    this.drawPet(this.player.data.equippedPet, W / 2, cy, 162, this.now < this.heroActUntil, true, 0, 0, this.heroSprite)
     this.addHit('hero_pet', W / 2 - 75, cy - 75, 150, 150, () => {
-      this.heroActUntil = this.now + 900
+      this.heroActUntil = this.now + 1670
+      this.heroSprite.playOnce()
       this.spawnStarBurst(W / 2, cy - 20, 8)
       healingAudio.playPetSfx(this.player.data.equippedPet)
     })
@@ -1032,7 +1052,7 @@ export class MaomaoCanvasApp {
           ctx.fillStyle = fill
           ctx.fillRect(cx, cy, cs, cs)
           if (isPet) {
-            const pImg = this.assets.getPetImage(this.player.data.equippedPet, 'idle')
+            const pImg = this.assets.getThumb(this.player.data.equippedPet)
             if (pImg) ctx.drawImage(pImg, cx - 1, cy - 1, cs + 2, cs + 2)
           } else if (isX) {
             ctx.fillStyle = 'rgba(34,48,60,0.68)'
@@ -1177,7 +1197,12 @@ export class MaomaoCanvasApp {
             this.player.data.mixPets && owned.length >= 2
               ? owned[(reg + this.level.seed) % owned.length]
               : this.player.data.equippedPet
-          this.drawPet(cellPetId, 0, -2, cellSize * 0.96 * petScale, isJust || isWin, false, extraDx, extraRot)
+          let cellSp = this.cellSprites.get(key)
+          if (!cellSp) {
+            cellSp = new CanvasSprite20Instance(12)
+            this.cellSprites.set(key, cellSp)
+          }
+          this.drawPet(cellPetId, 0, -2, cellSize * 0.96 * petScale, isJust || isWin, false, extraDx, extraRot, cellSp)
         }
 
         ctx.restore()
@@ -1367,8 +1392,8 @@ export class MaomaoCanvasApp {
     ctx.fillStyle = 'rgba(15, 23, 42, 0.62)'
     ctx.fillRect(0, 0, W, H)
 
-    const cw = Math.min(W - 34, 354)
-    const ch = this.modal === 'skins' ? 470 : this.modal === 'settings' ? 370 : this.modal === 'win' ? 372 : 330
+    const cw = Math.min(W - 24, 382)
+    const ch = this.modal === 'skins' ? Math.min(H - 36, 588) : this.modal === 'settings' ? 370 : this.modal === 'win' ? 372 : 330
     const cx = (W - cw) / 2
     const cy = (H - ch) / 2
     this.roundRect(cx, cy, cw, ch, 22)
@@ -1387,16 +1412,207 @@ export class MaomaoCanvasApp {
     ctx.fillStyle = '#1E293B'
 
     if (this.modal === 'skins') {
-      ctx.font = '800 17px sans-serif'
-      ctx.fillText(`萌宠皮肤（余额 ${this.player.data.coins} 金币）`, W / 2, cy + 28)
+      // 1. Header + Total Collection Progress (X / 24)
+      ctx.font = '800 16px sans-serif'
+      ctx.textAlign = 'left'
+      ctx.fillText(`萌宠图鉴 ${this.player.data.ownedPets.length}/24`, cx + 16, cy + 24)
+      ctx.textAlign = 'right'
+      ctx.fillStyle = '#C24D00'
+      ctx.font = '700 13px sans-serif'
+      ctx.fillText(`余额 ${this.player.data.coins} 金币`, cx + cw - 44, cy + 24)
 
+      // Progress bar
+      const pbX = cx + 16
+      const pbY = cy + 38
+      const pbW = cw - 32
+      this.roundRect(pbX, pbY, pbW, 6, 3)
+      ctx.fillStyle = '#E2E8F0'
+      ctx.fill()
+      this.roundRect(pbX, pbY, Math.max(6, (pbW * this.player.data.ownedPets.length) / 24), 6, 3)
+      ctx.fillStyle = '#52D938'
+      ctx.fill()
+
+      // 2. 6 Series Tabs (全部 / 喵星人 / 汪星人 / 软萌农场 / 森林奇遇 / 顶流限定)
+      const tabs: { id: 'all' | SkinSeriesId; label: string }[] = [
+        { id: 'all', label: '全部' },
+        { id: 'cats', label: '喵星人' },
+        { id: 'dogs', label: '汪星人' },
+        { id: 'farm', label: '农场' },
+        { id: 'forest', label: '森林' },
+        { id: 'vip', label: '顶流' }
+      ]
+      const tabY = cy + 50
+      const tabW = (cw - 32 - 5 * 4) / 6
+      tabs.forEach((tab, idx) => {
+        const tx = cx + 16 + idx * (tabW + 4)
+        const active = this.activeSkinTab === tab.id
+        this.drawPillText(tx, tabY, tabW, 24, tab.label, active ? '#52D938' : '#F1F5F9', active ? '#FFFFFF' : '#475569')
+        this.addHit(`tab_${tab.id}`, tx, tabY, tabW, 24, () => {
+          this.activeSkinTab = tab.id
+          this.skinPage = 0
+          const firstList = tab.id === 'all' ? SKINS_24 : SKINS_24.filter((s) => s.series === tab.id)
+          if (firstList.length > 0 && !firstList.some((s) => s.id === this.selectedShopPetId)) {
+            this.selectedShopPetId = firstList[0].id
+          }
+          healingAudio.playSfx('click')
+        })
+      })
+
+      // 3. Series Full-Collection Reward Banner (when a specific series tab is selected)
+      let nextY = tabY + 30
+      if (this.activeSkinTab !== 'all') {
+        const sp = getSeriesProgress(this.activeSkinTab, this.player.data.ownedPets, this.player.data.claimedSeriesRewards)
+        this.roundRect(cx + 16, nextY, cw - 32, 34, 10)
+        ctx.fillStyle = '#FEF9E7'
+        ctx.fill()
+        ctx.fillStyle = '#92400E'
+        ctx.font = '700 11px sans-serif'
+        ctx.textAlign = 'left'
+        ctx.fillText(`${sp.meta.name} ${sp.ownedCount}/${sp.totalCount} · 集齐奖 +200币 +3提示`, cx + 24, nextY + 17)
+        const btnTxt = sp.isClaimed ? '已领取' : sp.canClaim ? '领取奖励' : '未集齐'
+        const btnBg = sp.canClaim ? '#F59E0B' : '#E2E8F0'
+        const btnCol = sp.canClaim ? '#FFFFFF' : '#64748B'
+        this.drawPillText(cx + cw - 86, nextY + 5, 64, 24, btnTxt, btnBg, btnCol)
+        if (sp.canClaim) {
+          this.addHit('claim_series', cx + cw - 86, nextY + 5, 64, 24, () => {
+            if (this.player.claimSeriesReward(sp.meta.id)) {
+              this.spawnFlyCoins(W / 2, nextY + 20, 12)
+              this.showToast(`「${sp.meta.name}」全收集奖励 +200金币 +3提示 已到账！`, '', 3400)
+            }
+          })
+        }
+        nextY += 40
+      }
+
+      // 4. Selected Pet 20-Frame Live Preview Bar (sheet20 loop + rarity + tagline + action btn)
+      const selSkin = SKINS_BY_ID[this.selectedShopPetId] || SKINS_BY_ID.cat
+      const selOwned = this.player.data.ownedPets.includes(selSkin.id)
+      const selEquipped = this.player.data.equippedPet === selSkin.id
+      const rStyle = RARITY_STYLE[selSkin.rarity]
+      this.roundRect(cx + 16, nextY, cw - 32, 76, 14)
+      ctx.fillStyle = rStyle.bg
+      ctx.fill()
+      ctx.strokeStyle = rStyle.border
+      ctx.lineWidth = 1.5
+      ctx.stroke()
+
+      this.drawPet(selSkin.id, cx + 56, nextY + 38, 66, false, false, 0, 0, this.shopPreviewSprite)
+      // Rarity badge
+      this.drawPillText(cx + 94, nextY + 10, 34, 18, rStyle.label, rStyle.text, '#FFFFFF')
+      ctx.fillStyle = '#1E293B'
+      ctx.font = '800 14px sans-serif'
+      ctx.textAlign = 'left'
+      ctx.fillText(selSkin.name, cx + 134, nextY + 19)
+      ctx.fillStyle = '#475569'
+      ctx.font = '600 11px sans-serif'
+      ctx.fillText(selSkin.tagline.slice(0, 18), cx + 94, nextY + 42)
+      if (selSkin.tagline.length > 18) {
+        ctx.fillText(selSkin.tagline.slice(18, 36), cx + 94, nextY + 58)
+      }
+
+      const actTxt = selEquipped ? '使用中' : selOwned ? '装备' : `${selSkin.price}币`
+      const actBg = selEquipped ? '#CBD5E1' : selOwned ? '#52D938' : '#FF7A1A'
+      this.drawPillText(cx + cw - 82, nextY + 24, 60, 28, actTxt, actBg, '#FFFFFF')
+      this.addHit('preview_act', cx + cw - 82, nextY + 24, 60, 28, () => {
+        if (selEquipped) return
+        if (selOwned) {
+          this.player.buyOrEquipPet(selSkin.id, selSkin.price)
+          healingAudio.playPetSfx(selSkin.id)
+          this.showToast(`已装备「${selSkin.name}」`)
+        } else {
+          this.pendingBuySkin = selSkin
+          this.modal = 'buyConfirm'
+        }
+      })
+      nextY += 84
+
+      // 5. Filtered Pet Grid (4 cols x 2 rows = 8 per page)
+      const list = this.activeSkinTab === 'all' ? SKINS_24 : SKINS_24.filter((s) => s.series === this.activeSkinTab)
+      const pageSize = 8
+      const totalPages = Math.max(1, Math.ceil(list.length / pageSize))
+      this.skinPage = Math.min(this.skinPage, totalPages - 1)
+      const pageItems = list.slice(this.skinPage * pageSize, (this.skinPage + 1) * pageSize)
+
+      const cols = 4
+      const itemW = (cw - 32 - 12) / cols
+      const itemH = 92
+      pageItems.forEach((skin, idx) => {
+        const r = Math.floor(idx / cols)
+        const c = idx % cols
+        const ix = cx + 16 + c * (itemW + 4)
+        const iy = nextY + r * (itemH + 6)
+        const equipped = this.player.data.equippedPet === skin.id
+        const selected = this.selectedShopPetId === skin.id
+        const owned = this.player.data.ownedPets.includes(skin.id)
+        const rs = RARITY_STYLE[skin.rarity]
+
+        this.roundRect(ix, iy, itemW, itemH, 12)
+        ctx.fillStyle = equipped ? '#EEFBE9' : selected ? rs.bg : '#F8FAFC'
+        ctx.fill()
+        if (equipped || selected) {
+          ctx.strokeStyle = equipped ? '#52D938' : rs.border
+          ctx.lineWidth = 2
+          ctx.stroke()
+        }
+        // Rarity badge top-left
+        this.roundRect(ix + 4, iy + 4, 24, 14, 5)
+        ctx.fillStyle = rs.text
+        ctx.fill()
+        ctx.fillStyle = '#FFFFFF'
+        ctx.font = '800 9px sans-serif'
+        ctx.textAlign = 'center'
+        ctx.fillText(rs.label, ix + 16, iy + 11)
+
+        // Use lightweight thumb on unselected cards, 20f live sheet on selected card
+        this.drawPet(
+          skin.id,
+          ix + itemW / 2,
+          iy + 36,
+          50,
+          false,
+          false,
+          0,
+          0,
+          selected ? this.shopPreviewSprite : undefined
+        )
+        ctx.fillStyle = '#1E293B'
+        ctx.font = '700 10px sans-serif'
+        ctx.fillText(skin.name.slice(0, 6), ix + itemW / 2, iy + 69)
+        ctx.fillStyle = equipped ? '#2FA618' : '#C24D00'
+        ctx.font = '700 10px sans-serif'
+        ctx.fillText(equipped ? '使用中' : owned ? '已拥有' : `${skin.price}币`, ix + itemW / 2, iy + 83)
+
+        this.addHit(`skin_${skin.id}`, ix, iy, itemW, itemH, () => {
+          this.selectedShopPetId = skin.id
+          this.shopPreviewSprite.playLoop()
+          healingAudio.playSfx('click')
+        })
+      })
+
+      // Pagination bar (when > 1 page, e.g. 全部 24)
+      const pagerY = nextY + 2 * (itemH + 6) + 2
+      if (totalPages > 1) {
+        this.drawPillText(cx + 16, pagerY, 64, 24, '上一页', this.skinPage > 0 ? '#E2E8F0' : '#F8FAFC', '#475569')
+        this.addHit('skin_prev', cx + 16, pagerY, 64, 24, () => {
+          if (this.skinPage > 0) this.skinPage--
+        })
+        ctx.fillStyle = '#64748B'
+        ctx.font = '700 12px sans-serif'
+        ctx.textAlign = 'center'
+        ctx.fillText(`${this.skinPage + 1} / ${totalPages}`, W / 2, pagerY + 12)
+        this.drawPillText(cx + cw - 80, pagerY, 64, 24, '下一页', this.skinPage < totalPages - 1 ? '#E2E8F0' : '#F8FAFC', '#475569')
+        this.addHit('skin_next', cx + cw - 80, pagerY, 64, 24, () => {
+          if (this.skinPage < totalPages - 1) this.skinPage++
+        })
+      }
+
+      // 6. Bottom: Mix-and-match toggle + 6 Bg Theme dots
+      const footY = cy + ch - 76
       const canMix = this.player.data.ownedPets.length >= 2
       const mixOn = canMix && this.player.data.mixPets
-      const mixLabel = canMix
-        ? `百变混搭出场：${mixOn ? '已开启' : '未开启'}`
-        : '百变混搭出场（解锁2只宠开启）'
-      this.drawPillText(cx + 16, cy + 48, cw - 32, 34, mixLabel, mixOn ? '#52D938' : '#F1F5F9', mixOn ? '#FFFFFF' : '#475569')
-      this.addHit('toggle_mix_pets', cx + 16, cy + 48, cw - 32, 34, () => {
+      const mixLabel = canMix ? `百变混搭：${mixOn ? '开' : '关'}` : '百变混搭(解锁2宠)'
+      this.drawPillText(cx + 16, footY, cw - 32, 28, mixLabel, mixOn ? '#52D938' : '#F1F5F9', mixOn ? '#FFFFFF' : '#475569')
+      this.addHit('toggle_mix_pets', cx + 16, footY, cw - 32, 28, () => {
         if (!canMix) {
           this.showToast('再解锁 1 只萌宠即可开启百变混搭哦~')
           return
@@ -1405,57 +1621,21 @@ export class MaomaoCanvasApp {
         this.player.save()
       })
 
-      const cols = 4
-      const itemW = (cw - 36) / cols
-      PET_SKINS.forEach((skin, idx) => {
-        const r = Math.floor(idx / cols)
-        const c = idx % cols
-        const ix = cx + 12 + c * (itemW + 4)
-        const iy = cy + 94 + r * 112
-        const equipped = this.player.data.equippedPet === skin.id
-        const owned = this.player.data.ownedPets.includes(skin.id)
-        this.roundRect(ix, iy, itemW, 102, 12)
-        ctx.fillStyle = equipped ? '#EEFBE9' : '#F8FAFC'
-        ctx.fill()
-        if (equipped) {
-          ctx.strokeStyle = '#52D938'
-          ctx.lineWidth = 2
-          ctx.stroke()
-        }
-        this.drawPet(skin.id, ix + itemW / 2, iy + 36, 56, false, false)
-        ctx.fillStyle = '#1E293B'
-        ctx.font = '700 11px sans-serif'
-        ctx.fillText(skin.name, ix + itemW / 2, iy + 76)
-        ctx.fillStyle = equipped ? '#2FA618' : '#C24D00'
-        ctx.font = '700 10px sans-serif'
-        ctx.fillText(equipped ? '使用中' : owned ? '已拥有' : `${skin.price} 金币`, ix + itemW / 2, iy + 92)
-        this.addHit(`skin_${skin.id}`, ix, iy, itemW, 102, () => {
-          if (owned) {
-            this.player.buyOrEquipPet(skin.id, skin.price)
-            healingAudio.playSfx('coin')
-          } else {
-            this.pendingBuySkin = skin
-            this.modal = 'buyConfirm'
-          }
-        })
-      })
-
-      // Theme subtitle + 6 color dots
       ctx.fillStyle = '#64748B'
-      ctx.font = '700 12px sans-serif'
+      ctx.font = '700 11px sans-serif'
       ctx.textAlign = 'left'
-      ctx.fillText('主界面底色', cx + 18, cy + 338)
+      ctx.fillText('主界面底色', cx + 16, footY + 46)
       BG_THEMES.forEach((t, i) => {
-        const dx = cx + 38 + i * 52
-        const dy = cy + 372
+        const dx = cx + 96 + i * 44
+        const dy = footY + 46
         ctx.fillStyle = t.color
         ctx.beginPath()
-        ctx.arc(dx, dy, 17, 0, Math.PI * 2)
+        ctx.arc(dx, dy, 14, 0, Math.PI * 2)
         ctx.fill()
         ctx.strokeStyle = this.player.data.bgTheme === t.id ? '#52D938' : '#CBD5E1'
-        ctx.lineWidth = 3
+        ctx.lineWidth = 2.5
         ctx.stroke()
-        this.addHit(`theme_${t.id}`, dx - 20, dy - 20, 40, 40, () => {
+        this.addHit(`theme_${t.id}`, dx - 16, dy - 16, 32, 32, () => {
           this.player.data.bgTheme = t.id
           this.player.save()
         })
@@ -1464,7 +1644,7 @@ export class MaomaoCanvasApp {
       const sk = this.pendingBuySkin
       ctx.font = '800 18px sans-serif'
       ctx.fillText(`解锁「${sk.name}」`, W / 2, cy + 36)
-      this.drawPet(sk.id, W / 2, cy + 116, 108, true, false)
+      this.drawPet(sk.id, W / 2, cy + 116, 108, false, false, 0, 0, this.shopPreviewSprite)
       ctx.font = '700 14px sans-serif'
       ctx.fillStyle = '#475569'
       ctx.fillText(`需要 ${sk.price} 金币 · 当前余额 ${this.player.data.coins} 金币`, W / 2, cy + 194)
@@ -1566,7 +1746,7 @@ export class MaomaoCanvasApp {
         ctx.fill()
       }
       ctx.restore()
-      this.drawPet(this.player.data.equippedPet, W / 2, cy + 72, 98, true, false)
+      this.drawPet(this.player.data.equippedPet, W / 2, cy + 72, 98, false, false, 0, 0, this.shopPreviewSprite)
       ctx.font = '900 21px sans-serif'
       ctx.fillText(`第 ${this.level?.id} 关 通关！`, W / 2, cy + 138)
       ctx.font = '600 12px sans-serif'

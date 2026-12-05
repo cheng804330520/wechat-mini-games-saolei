@@ -1,55 +1,77 @@
-import { PET_SKINS } from '@/core/config'
+import { SKINS_24, SKINS_BY_ID } from '@/data/skinsCatalog24'
+import { ensureSkinsSubpackageLoaded } from '@/data/Sprite20Player'
 import type { PlatformAdapter } from './platform'
 
-export type PetFrame = 'idle' | 'blink' | 'act'
-
 export class AssetStore {
-  private images = new Map<string, HTMLImageElement>()
-  private sheets = new Map<string, HTMLImageElement>()
+  private thumbs = new Map<string, HTMLImageElement>()
+  private sheets20 = new Map<string, HTMLImageElement>()
+  private loadingSheets = new Set<string>()
+  private platform: PlatformAdapter | null = null
   public ready = false
 
   async preloadAll(platform: PlatformAdapter): Promise<void> {
+    this.platform = platform
     const tasks: Promise<void>[] = []
-    for (const skin of PET_SKINS) {
-      const entries: [string, string][] = [
-        [`${skin.id}_idle`, `pets/pet_${skin.id}.png`],
-        [`${skin.id}_act`, `pets/pet_${skin.id}_act.png`]
-      ]
-      if (skin.hasBlink) {
-        entries.push([`${skin.id}_blink`, `pets/pet_${skin.id}_blink.png`])
-      }
-      for (const [key, path] of entries) {
+
+    // Preload all 24 lightweight PNG thumbs (instant shop open + subpackage fallback)
+    for (const skin of SKINS_24) {
+      tasks.push(
+        platform
+          .createImage(skin.thumbPath)
+          .then((img) => {
+            this.thumbs.set(skin.id, img)
+          })
+          .catch(() => {})
+      )
+      // Preload 4 main-package 20-frame WebP sheets immediately
+      if (skin.inMainPackage) {
         tasks.push(
           platform
-            .createImage(path)
+            .createImage(skin.sheet20Path)
             .then((img) => {
-              this.images.set(key, img)
+              this.sheets20.set(skin.id, img)
             })
             .catch(() => {})
         )
       }
-      // 8-frame sprite sheet (960x120, 8 frames of 120x120)
-      tasks.push(
-        platform
-          .createImage(`sprites/sheet_${skin.id}.png`)
-          .then((img) => {
-            this.sheets.set(skin.id, img)
-          })
-          .catch(() => {})
-      )
     }
+
     await Promise.all(tasks)
     this.ready = true
   }
 
-  getPetImage(petId: string, frame: PetFrame): HTMLImageElement | undefined {
-    if (frame === 'blink') {
-      return this.images.get(`${petId}_blink`) || this.images.get(`${petId}_idle`)
+  /** Ensure subpackage is loaded (WeChat) and load a 20-frame WebP sheet on demand */
+  async ensureSheet20(petId: string): Promise<HTMLImageElement | undefined> {
+    const existing = this.sheets20.get(petId)
+    if (existing) return existing
+    if (!this.platform || this.loadingSheets.has(petId)) return undefined
+    const skin = SKINS_BY_ID[petId] || SKINS_BY_ID.cat
+    this.loadingSheets.add(petId)
+    try {
+      if (!skin.inMainPackage) {
+        const ok = await ensureSkinsSubpackageLoaded()
+        if (!ok) return undefined
+      }
+      const img = await this.platform.createImage(skin.sheet20Path)
+      this.sheets20.set(skin.id, img)
+      return img
+    } catch {
+      return undefined
+    } finally {
+      this.loadingSheets.delete(petId)
     }
-    return this.images.get(`${petId}_${frame}`) || this.images.get(`${petId}_idle`)
   }
 
-  getPetSheet(petId: string): HTMLImageElement | undefined {
-    return this.sheets.get(petId)
+  getThumb(petId: string): HTMLImageElement | undefined {
+    return this.thumbs.get(petId) || this.thumbs.get('cat')
+  }
+
+  getSheet20(petId: string): HTMLImageElement | undefined {
+    const img = this.sheets20.get(petId)
+    if (!img) {
+      // Trigger lazy load in background; caller automatically falls back to thumb until loaded
+      this.ensureSheet20(petId)
+    }
+    return img
   }
 }

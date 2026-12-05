@@ -1,4 +1,4 @@
-import { ENERGY_REGEN_MS, PET_SKINS } from '@/core/config'
+import { ENERGY_REGEN_MS } from '@/core/config'
 import {
   applyCoinDelta,
   applyStaminaDelta,
@@ -10,6 +10,7 @@ import {
 } from '@/core/economyAndState'
 import { getTodayKey } from '@/core/levelLoader'
 import type { CellState } from '@/core/types'
+import { getSeriesProgress, SKINS_24, type SkinSeriesId } from '@/data/skinsCatalog24'
 import type { PlatformAdapter } from './platform'
 
 const STORAGE_KEY = 'maomao_player_v1'
@@ -28,6 +29,7 @@ export interface PlayerData extends EconomyProfile {
   lastEnergyTs: number
   equippedPet: string
   ownedPets: string[]
+  claimedSeriesRewards: string[]
   mixPets: boolean
   bgTheme: string
   colorblind: boolean
@@ -55,6 +57,7 @@ const DEFAULT_DATA: PlayerData = {
   lastEnergyTs: Date.now(),
   equippedPet: 'cat',
   ownedPets: ['cat'],
+  claimedSeriesRewards: [],
   mixPets: false,
   bgTheme: 'mint',
   colorblind: false,
@@ -81,6 +84,7 @@ export class PlayerState {
     }
     merged.equippedPet = LEGACY_PET_MAP[merged.equippedPet] || merged.equippedPet
     merged.ownedPets = [...new Set((merged.ownedPets || ['cat']).map((id) => LEGACY_PET_MAP[id] || id))]
+    if (!Array.isArray(merged.claimedSeriesRewards)) merged.claimedSeriesRewards = []
     if (!Array.isArray(merged.completedTutorialLevels)) merged.completedTutorialLevels = []
     if (merged.clearedCount === 0 && merged.ownedPets.length <= 1 && merged.coins < 50) {
       merged.coins = 50
@@ -167,7 +171,17 @@ export class PlayerState {
   }
 
   getUnlockableSkinCount(): number {
-    return PET_SKINS.filter((s) => !this.data.ownedPets.includes(s.id) && this.data.coins >= s.price).length
+    return SKINS_24.filter((s) => !this.data.ownedPets.includes(s.id) && this.data.coins >= s.price).length
+  }
+
+  claimSeriesReward(seriesId: SkinSeriesId): boolean {
+    const prog = getSeriesProgress(seriesId, this.data.ownedPets, this.data.claimedSeriesRewards)
+    if (!prog.canClaim) return false
+    this.data.claimedSeriesRewards.push(seriesId)
+    applyCoinDelta(this.data, prog.meta.rewardCoins)
+    this.data.hints += prog.meta.rewardHints
+    this.save()
+    return true
   }
 
   saveRunProgress(run: SavedRun | null) {
