@@ -86,6 +86,8 @@ export class PlayerState {
       merged.coins = 50
     }
     merged.stamina = Math.min(MAX_STAMINA, Math.max(0, merged.stamina))
+    // Clean legacy chestProgress (fix 6/5 overflow on old saves)
+    merged.chestProgress = Math.max(0, Math.floor(Number(merged.chestProgress) || 0)) % 5
     this.data = merged
     this.dailyLocks = platform.storageGet<DailyLockData>(DAILY_LOCK_STORAGE_KEY, {})
     this.syncEnergy()

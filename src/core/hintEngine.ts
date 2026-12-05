@@ -134,57 +134,7 @@ export function computeLogicalHint(
     }
   }
 
-  // 优先 4（T3 高阶教学）：检查是否有某色块的全部候选格都锁在同一行或同一列，且该行/列还有其他色块未划×
-  for (let reg = 0; reg < n; reg++) {
-    let hasPet = false;
-    const openCells: [number, number][] = [];
-    for (let r = 0; r < n; r++) {
-      for (let c = 0; c < n; c++) {
-        if (grid[r][c] !== reg) continue;
-        if (marks[r][c] === 2) hasPet = true;
-        else if (isCandidate(r, c)) openCells.push([r, c]);
-      }
-    }
-    if (hasPet || openCells.length < 2) continue;
-    const rows = new Set(openCells.map(([r]) => r));
-    const cols = new Set(openCells.map(([, c]) => c));
-    const cname = getColorName(reg);
-
-    if (rows.size === 1) {
-      const lockedR = openCells[0][0];
-      const toCross: [number, number][] = [];
-      for (let c = 0; c < n; c++) {
-        if (grid[lockedR][c] !== reg && marks[lockedR][c] === 0) toCross.push([lockedR, c]);
-      }
-      if (toCross.length > 0) {
-        return {
-          action: 'markX',
-          targetCell: toCross[0],
-          highlightCells: [...openCells, ...toCross],
-          title: '思路：区块锁行排除',
-          reason: `看「${cname}」：剩下的空格全在第 ${lockedR + 1} 行！说明第 ${lockedR + 1} 行的猫必在${cname}里，把同行其他颜色先划 × 排除！`,
-        };
-      }
-    }
-    if (cols.size === 1) {
-      const lockedC = openCells[0][1];
-      const toCross: [number, number][] = [];
-      for (let r = 0; r < n; r++) {
-        if (grid[r][lockedC] !== reg && marks[r][lockedC] === 0) toCross.push([r, lockedC]);
-      }
-      if (toCross.length > 0) {
-        return {
-          action: 'markX',
-          targetCell: toCross[0],
-          highlightCells: [...openCells, ...toCross],
-          title: '思路：区块锁列排除',
-          reason: `看「${cname}」：剩下的空格全在第 ${lockedC + 1} 列！说明第 ${lockedC + 1} 列的猫必在${cname}里，把同列其他颜色先划 × 排除！`,
-        };
-      }
-    }
-  }
-
-  // 兜底：挑出剩余候选格最少的未翻开答案色块，并给出清晰推理指引
+  // 优先 4：找剩余候选格最少的未翻开答案色块，一次性给出完整推理链 + 最终可翻开格（绝不拆单返回 markX）
   const unplaced = solution.filter(([r, c]) => marks[r][c] !== 2);
   if (unplaced.length === 0) return null;
   let best = unplaced[0];
@@ -192,18 +142,30 @@ export function computeLogicalHint(
   for (const [sr, sc] of unplaced) {
     const reg = grid[sr][sc];
     let cnt = 0;
-    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
-      if (grid[r][c] === reg && isCandidate(r, c)) cnt++;
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        if (grid[r][c] === reg && isCandidate(r, c)) cnt++;
+      }
     }
-    if (cnt < bestCount) { bestCount = cnt; best = [sr, sc]; }
+    if (cnt < bestCount) {
+      bestCount = cnt;
+      best = [sr, sc];
+    }
   }
   const [br, bc] = best;
-  const cname = getColorName(grid[br][bc]);
+  const reg = grid[br][bc];
+  const cname = getColorName(reg);
+  const regCells: [number, number][] = [];
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      if (grid[r][c] === reg) regCells.push([r, c]);
+    }
+  }
   return {
     action: 'reveal',
     targetCell: [br, bc],
-    highlightCells: [[br, bc]],
-    title: '思路：排除法锁定',
-    reason: `看「${cname}」与第 ${br + 1} 行交汇处：结合周围 8 格与行列唯一规则排除其他可能后，萌宠必在第 ${br + 1} 行第 ${bc + 1} 列，快速双击翻开！`,
+    highlightCells: regCells,
+    title: '思路：区域与行列联立锁定',
+    reason: `看「${cname}」区域与第 ${br + 1} 行、第 ${bc + 1} 列：结合每行每列每色 1 只及周围 8 格不碰触排除其他格后，萌宠必在第 ${br + 1} 行第 ${bc + 1} 列，快速双击翻开！`,
   };
 }

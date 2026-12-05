@@ -88,6 +88,7 @@ export class MaomaoCanvasApp {
   private elapsedMs = 0
   private lastFrameTs = 0
   private activeHint: LogicalHintResult | null = null
+  private pendingHintResult: LogicalHintResult | null = null
   private spotlightDismissedStep = -1
   private shakeCell = ''
   private shakeUntil = 0
@@ -375,6 +376,9 @@ export class MaomaoCanvasApp {
       if (this.activeHint && this.activeHint.targetCell[0] === r && this.activeHint.targetCell[1] === c) {
         this.activeHint = null
       }
+      if (this.pendingHintResult && this.pendingHintResult.targetCell[0] === r && this.pendingHintResult.targetCell[1] === c) {
+        this.pendingHintResult = null
+      }
       const cx = this.boardRect.x + (c + 0.5) * (this.boardRect.size / this.level.size)
       const cy = this.boardRect.y + (r + 0.5) * (this.boardRect.size / this.level.size)
       this.spawnStarBurst(cx, cy, 10)
@@ -442,6 +446,7 @@ export class MaomaoCanvasApp {
     this.spotlightDismissedStep = -1
     this.levelStartTs = this.now
     this.activeHint = null
+    this.pendingHintResult = null
     this.winGlowStart = 0
     this.claimed10x = false
     this.justRevealedKey = ''
@@ -1204,6 +1209,17 @@ export class MaomaoCanvasApp {
     ctx.fillText(`提示(${this.player.data.hints > 0 ? this.player.data.hints : '广告'})`, hintX + tbW * 0.38, barY + 22)
     this.addHit('tool_hint', hintX, barY, tbW, 44, () => {
       if (!this.engine) return
+      // Anti-double-charge: if previously hinted cell is still unrevealed, re-show for free
+      if (this.pendingHintResult) {
+        const [hr, hc] = this.pendingHintResult.targetCell
+        if (this.engine.board[hr]?.[hc] !== 2) {
+          this.activeHint = this.pendingHintResult
+          healingAudio.playSfx('hint', true)
+          this.vibrate('light')
+          return
+        }
+        this.pendingHintResult = null
+      }
       if (this.player.data.hints <= 0) {
         this.runRewardedAd('hint', () => {
           this.player.data.hints += 1
@@ -1230,6 +1246,7 @@ export class MaomaoCanvasApp {
     const h = computeLogicalHint(this.level.regions, this.level.solution, this.engine.board)
     if (h) {
       this.activeHint = h
+      this.pendingHintResult = h
       healingAudio.playSfx('hint', true)
       this.vibrate('light')
     }
@@ -1351,7 +1368,7 @@ export class MaomaoCanvasApp {
     ctx.fillRect(0, 0, W, H)
 
     const cw = Math.min(W - 34, 354)
-    const ch = this.modal === 'skins' ? 470 : this.modal === 'settings' ? 370 : 330
+    const ch = this.modal === 'skins' ? 470 : this.modal === 'settings' ? 370 : this.modal === 'win' ? 372 : 330
     const cx = (W - cw) / 2
     const cy = (H - ch) / 2
     this.roundRect(cx, cy, cw, ch, 22)
@@ -1557,26 +1574,30 @@ export class MaomaoCanvasApp {
       ctx.fillText(`基础奖励 +5金币 · 满5关领 30金币 + 1提示 (${this.lastChestDisplay})`, W / 2, cy + 166)
 
       if (!this.claimed10x) {
-        this.drawPillText(cx + 24, cy + 192, cw - 48, 44, '看视频领 10 倍奖励 (+50金币)', '#FF7A1A', '#FFFFFF')
-        this.addHit('win_10x', cx + 24, cy + 192, cw - 48, 44, () => {
+        this.drawPillText(cx + 24, cy + 190, cw - 48, 42, '看视频领 10 倍奖励 (补发+45金币)', '#FF7A1A', '#FFFFFF')
+        this.addHit('win_10x', cx + 24, cy + 190, cw - 48, 42, () => {
           this.runRewardedAd('win_10x', () => {
             this.claimed10x = true
-            this.player.addCoins(50)
+            this.player.addCoins(45)
             this.spawnFlyCoins(W / 2, cy + 200, 12)
-            this.showToast('10倍奖励 +50 金币已到账！')
+            this.showToast('10倍奖励已到账（补发 +45 金币，本关共得 50）！', '', 3200)
           })
         })
       }
-      this.drawPillText(cx + 24, cy + 248, cw - 48, 46, this.isDaily ? '返回主页' : '下一关 (-2体力)', '#52D938', '#FFFFFF')
-      this.addHit('win_next', cx + 24, cy + 248, cw - 48, 46, () => {
+      this.drawPillText(cx + 24, cy + 244, cw - 48, 46, this.isDaily ? '再来一局' : '下一关 (-2体力)', '#52D938', '#FFFFFF')
+      this.addHit('win_next', cx + 24, cy + 244, cw - 48, 46, () => {
         this.spawnFlyCoins(W / 2, cy + 260, 8)
         if (this.isDaily) {
-          this.scene = 'home'
-          this.modal = ''
-          healingAudio.playBgm('home')
+          this.startLevel(1, true, true)
         } else {
           this.startLevel(this.player.data.currentLevel, false)
         }
+      })
+      this.drawPillText(cx + 24, cy + 302, cw - 48, 40, '返回主页', '#F1F5F9', '#475569')
+      this.addHit('win_home', cx + 24, cy + 302, cw - 48, 40, () => {
+        this.scene = 'home'
+        this.modal = ''
+        healingAudio.playBgm('home')
       })
     } else if (this.modal === 'revive') {
       ctx.font = '900 21px sans-serif'

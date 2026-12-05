@@ -20,8 +20,6 @@ export class TutorialEngine {
     if (id === 2) return this.getLevel2Step(board)
     if (id === 3) return this.getLevel3Step(board)
     if (id === 4) return this.getLevel4Step(board)
-    if (id === 6) return this.getMilestoneRowLockStep(board)
-    if (id === 10) return this.getMilestoneSharedNeighborStep(board)
     return null
   }
 
