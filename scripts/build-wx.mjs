@@ -52,7 +52,7 @@ fs.writeFileSync(
       packOptions: { ignore: [] },
       setting: { urlCheck: false, es6: true, minified: true },
       compileType: 'game',
-      appid: 'touristappid',
+      appid: 'wx572b5f2fce43f184',
       projectname: '猫猫藏哪啦'
     },
     null,

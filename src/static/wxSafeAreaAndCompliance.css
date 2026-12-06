@@ -1,0 +1,45 @@
+/**
+ * 《猫猫藏哪啦》微信官方右上角浮标避让 + 8+ 适龄提示标识 & 启动页健康忠告样式
+ */
+
+/* 1. 首页顶部状态栏：右侧严格留出 154px（避让微信胶囊 + 官方「小游戏推荐 🎮+」浮标！） */
+.home-topbar {
+  padding-right: 154px !important;
+  justify-content: flex-start !important;
+  gap: 8px !important;
+}
+
+/* 移除首页顶部栏被官方浮标遮挡的独立音量按钮（背景音乐/音效已在左上角设置弹窗内独立可调） */
+.home-topbar .home-top-volume-btn {
+  display: none !important;
+}
+
+/* 2. 首页左下角 8+ CADPA 适龄提示标识（最小边长 >= 44px，严格满足 >= 屏幕最小边长 1/10 国标要求） */
+.cadpa-8plus-badge {
+  position: absolute;
+  left: 14px;
+  bottom: 22px;
+  width: 44px;
+  height: auto;
+  z-index: 30;
+  cursor: pointer;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.14));
+  transition: transform 0.12s ease;
+}
+.cadpa-8plus-badge:active {
+  transform: scale(0.93);
+}
+
+/* 3. 启动加载页：3D Logo + 进度条 + 底部健康游戏忠告 + 左下角 8+ 标识 */
+.splash-health-advice {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 20px;
+  text-align: center;
+  font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: #6B7280;
+  font-weight: 500;
+}

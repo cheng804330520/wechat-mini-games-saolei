@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 154" width="120" height="154">
+  <!-- Outer crisp white border for strong contrast on any background -->
+  <rect x="2" y="2" width="116" height="150" rx="14" fill="#FFFFFF" stroke="#D1D5DB" stroke-width="2"/>
+  <!-- Top green CADPA 8+ main block -->
+  <rect x="7" y="7" width="106" height="98" rx="10" fill="#22B14C"/>
+  <text x="52" y="79" text-anchor="middle" fill="#FFFFFF" font-family="Arial Black, Helvetica, sans-serif" font-weight="900" font-size="68">8</text>
+  <text x="90" y="54" text-anchor="middle" fill="#FFFFFF" font-family="Arial Black, Helvetica, sans-serif" font-weight="900" font-size="36">+</text>
+  <!-- Bottom CADPA label strip -->
+  <text x="60" y="125" text-anchor="middle" fill="#22B14C" font-family="Arial, sans-serif" font-weight="800" font-size="16" letter-spacing="1">CADPA</text>
+  <text x="60" y="144" text-anchor="middle" fill="#374151" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-weight="800" font-size="16">适龄提示</text>
+</svg>

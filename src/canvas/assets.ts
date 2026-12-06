@@ -27,7 +27,8 @@ export class AssetStore {
       'icon_tutorial',
       'icon_tool_undo',
       'icon_tool_hint',
-      'icon_tool_colorblind'
+      'icon_tool_colorblind',
+      'cadpa_8plus'
     ]
     for (const k of uiKeys) {
       tasks.push(

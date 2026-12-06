@@ -6,9 +6,16 @@ import {
   getDesktopEntryStatus,
   initAddToDesktopListener
 } from '@/core/addToDesktopReward'
+import {
+  AGE_RATING_CLAUSES,
+  AGE_RATING_TITLE,
+  HEALTH_GAME_ADVICE_LINES
+} from '@/core/ageRatingCompliance'
 import { BG_THEMES } from '@/core/config'
 import { MAX_STAMINA } from '@/core/economyAndState'
+import { initGameClubButton, syncGameClubVisibility } from '@/core/gameClubManager'
 import { GameEngine } from '@/core/gameEngine'
+import { isRewardedAdAvailable, showRewardedVideoAd } from '@/core/wxAdComplianceWrapper'
 import {
   initVibrationSetting,
   setVibrationEnabled,
@@ -118,7 +125,8 @@ export class MaomaoCanvasApp {
     | 'win'
     | 'revive'
     | 'energy'
-    | 'desktopReward' = ''
+    | 'desktopReward'
+    | 'ageRating' = ''
   private pendingBuySkin: SkinItem | null = null
   private pendingNextLevel: number | null = null
   private activeSkinTab: 'all' | SkinSeriesId = 'all'
@@ -181,6 +189,7 @@ export class MaomaoCanvasApp {
   private gentleTipText = ''
   private gentleTipUntil = 0
   private skinTabScroll = 0
+  private splashUntil = Date.now() + 1600
 
   private hitRects: HitRect[] = []
   private particles: Particle[] = []
@@ -198,6 +207,7 @@ export class MaomaoCanvasApp {
     this.now = Date.now()
     this.lastFrameTs = this.now
     this.nextGlanceTs = this.now + 2800
+    initGameClubButton()
     initAddToDesktopListener(() => {
       this.showToast('🎉 已从桌面/我的小程序进入，快去首页「添加桌面」领奖吧！', '', 3200)
     })
@@ -318,17 +328,24 @@ export class MaomaoCanvasApp {
     healingAudio.playSfx('coin')
   }
 
-  private async runRewardedAd(scene: string, onSuccess: () => void) {
+  private runRewardedAd(_scene: string, onSuccess: () => void) {
+    if (!isRewardedAdAvailable()) {
+      this.showToast('当前暂未开放视频奖励')
+      return
+    }
     if (!this.p.isWechat) {
-      this.adOverlayText = '模拟激励广告播放中 (1.5s)...'
+      this.adOverlayText = 'H5 预览演示：奖励发放中...'
     }
-    const ok = await this.p.showRewardedAd(scene)
-    this.adOverlayText = ''
-    if (ok) {
-      onSuccess()
-    } else {
-      this.showToast('未完整观看视频，暂未发放奖励')
-    }
+    showRewardedVideoAd(
+      () => {
+        this.adOverlayText = ''
+        onSuccess()
+      },
+      (msg) => {
+        this.adOverlayText = ''
+        this.showToast(msg || '未完整观看视频，暂未发放奖励')
+      }
+    )
   }
 
   private bindInput() {
@@ -875,9 +892,42 @@ export class MaomaoCanvasApp {
     const H = this.p.height
     this.hitRects = []
 
+    // Strictly sync WeChat official GameClub button: ONLY visible on Home with no modal & no splash!
+    syncGameClubVisibility(this.now >= this.splashUntil && this.scene === 'home' && !this.modal && !this.adOverlayText)
+
     const bgColor = BG_THEMES.find((t) => t.id === this.player.data.bgTheme)?.color || '#EEF9F2'
     ctx.fillStyle = bgColor
     ctx.fillRect(0, 0, W, H)
+
+    // Launch Splash Screen (1.6s): 3D Logo + Progress Bar + CADPA 8+ + 32-char Health Game Advice
+    if (this.now < this.splashUntil) {
+      const prog = Math.min(1, Math.max(0.1, 1 - (this.splashUntil - this.now) / 1600))
+      const logoImg = this.assets.getUiImage('logo_maomao')
+      if (logoImg && logoImg.naturalWidth > 0) {
+        const lw = Math.min(W * 0.68, 250)
+        const lh = lw * (logoImg.naturalHeight / logoImg.naturalWidth)
+        ctx.drawImage(logoImg, (W - lw) / 2, H * 0.28, lw, lh)
+      }
+      const pw = Math.min(W - 88, 240)
+      const px = (W - pw) / 2
+      const py = H * 0.58
+      this.roundRect(px, py, pw, 12, 6)
+      ctx.fillStyle = '#D9EDE0'
+      ctx.fill()
+      this.roundRect(px, py, Math.max(12, pw * prog), 12, 6)
+      ctx.fillStyle = '#52D938'
+      ctx.fill()
+      const cadpaImg = this.assets.getUiImage('cadpa_8plus')
+      if (cadpaImg) {
+        ctx.drawImage(cadpaImg, W / 2 - 22, H - 134, 44, 56)
+      }
+      ctx.fillStyle = '#64748B'
+      ctx.font = this.fBody(11, 600)
+      ctx.textAlign = 'center'
+      ctx.fillText(HEALTH_GAME_ADVICE_LINES[0], W / 2, H - 56)
+      ctx.fillText(HEALTH_GAME_ADVICE_LINES[1], W / 2, H - 38)
+      return
+    }
 
     ctx.fillStyle = 'rgba(62, 178, 24, 0.10)'
     for (let y = 16; y < H; y += 26) {
@@ -1088,10 +1138,7 @@ export class MaomaoCanvasApp {
       this.modal = 'energy'
     })
 
-    // Quick mute/volume toggle on home top bar
-    this.drawPillBg(254, top, 34, 34)
-    drawVolumeIcon(ctx, 271, top + 17, 8.5, !this.player.data.bgmOn && !this.player.data.sfxOn)
-    this.addHit('home_mute', 254, top, 34, 34, () => this.toggleQuickMute())
+    // Quick mute/volume toggle removed from Home topbar (>= 154px right safe-zone for WeChat capsule + recommended badge; audio toggles are in Settings)
 
     // 5 Pure-White 3D Cloud Capsule Side Buttons with Custom 3D PNG Icons
     const drawCloudCapsule = (
@@ -1270,6 +1317,22 @@ export class MaomaoCanvasApp {
         return
       }
       this.startLevel(this.player.data.currentLevel, false)
+    })
+
+    // Bottom-left CADPA 8+ age-rating badge (44px wide, symmetrical with WeChat GameClub on bottom-right)
+    const cadpaImg = this.assets.getUiImage('cadpa_8plus')
+    const cadpaW = 44
+    const cadpaH = 56
+    const cadpaX = 16
+    const cadpaY = H - cadpaH - 22
+    if (cadpaImg) {
+      ctx.drawImage(cadpaImg, cadpaX, cadpaY, cadpaW, cadpaH)
+    } else {
+      this.drawPillText(cadpaX, cadpaY + 14, cadpaW, 28, '8+', '#2EB8FF', '#FFFFFF', 14)
+    }
+    this.addHit('cadpa_8plus', cadpaX - 4, cadpaY - 4, cadpaW + 8, cadpaH + 8, () => {
+      healingAudio.playSfx('click')
+      this.modal = 'ageRating'
     })
   }
 
@@ -1668,11 +1731,14 @@ export class MaomaoCanvasApp {
     })
 
     const isFreeStep6 = this.onboardingStep === 'STEP6_FREE_FINISH_TWO'
+    const adOk = isRewardedAdAvailable()
     const hintLbl = isFreeStep6
       ? '免费提示'
       : this.player.data.hints > 0
         ? `提示 ${this.player.data.hints}/${HINT_STOCK_CAP}`
-        : '提示(广告)'
+        : adOk
+          ? '提示(广告)'
+          : '提示已用完'
     drawToolPropCard('tool_hint', dockX + tbW + dockGap, 'icon_tool_hint', hintLbl, 'hint', () => {
       if (!this.engine) return
       if (isFreeStep6) {
@@ -1680,6 +1746,10 @@ export class MaomaoCanvasApp {
         return
       }
       if (this.player.data.hints <= 0) {
+        if (!adOk) {
+          this.showToast('提示已用完，通关5关宝箱或签到可领取哦~')
+          return
+        }
         this.runRewardedAd('hint', () => {
           const ov = this.player.grantHints(1)
           if (ov) this.showToast(ov)
@@ -1955,7 +2025,9 @@ export class MaomaoCanvasApp {
           ? 488
           : this.modal === 'desktopReward' || this.modal === 'guide'
             ? 404
-            : 330
+            : this.modal === 'ageRating'
+              ? 468
+              : 330
     const cx = (W - cw) / 2
     const cy = (H - ch) / 2
     this.roundRect(cx, cy, cw, ch, 22)
@@ -2367,7 +2439,7 @@ export class MaomaoCanvasApp {
       ctx.fillText('📅 连续 7 日签到福利', W / 2, cy + 34)
       ctx.font = this.fBody(13, 600)
       ctx.fillStyle = '#795548'
-      ctx.fillText('7天累计白嫖 1,050 金币 + 2 提示！', W / 2, cy + 60)
+      ctx.fillText('7天累计可领 1,050 金币 + 2 提示', W / 2, cy + 60)
 
       const canClaim = this.player.canCheckin()
       const nextDay = getNextCheckinDay(this.player.data.retention)
@@ -2493,9 +2565,9 @@ export class MaomaoCanvasApp {
       ctx.fillStyle = '#F59E0B'
       ctx.fill()
 
-      // 4. Daily first-win bonus banner (if applicable)
+      // 4. Daily first-win bonus banner (if applicable & ad available)
       let btnY = cy + 284
-      if (this.lastFirstWinToday && !this.claimedFirstWinAd) {
+      if (this.lastFirstWinToday && !this.claimedFirstWinAd && isRewardedAdAvailable()) {
         this.drawPillText(cx + 20, btnY, cw - 40, 36, '🌟 今日首胜 +60🪙 · 看视频再领 +60🪙', '#FEF3C7', '#B45309', 14)
         this.addHit('win_first_ad', cx + 20, btnY, cw - 40, 36, () => {
           this.runRewardedAd('first_win_double', () => {
@@ -2602,68 +2674,74 @@ export class MaomaoCanvasApp {
         }
       })
 
-      // 6. Bottom full-width Hero Button: "🎬 10 倍奖励" (.victory-btn-10x-hero, 56px tall, pulse anim)
-      const heroY = btnY + 58
-      const heroW = cw - 40
-      const heroH = 56
-      const heroPulse = this.claimed10x ? 1 : 1 + 0.018 * ((Math.sin(this.now / 350) + 1) / 2)
-      ctx.save()
-      ctx.translate(W / 2, heroY + heroH / 2)
-      ctx.scale(heroPulse, heroPulse)
-      this.roundRect(-heroW / 2, -heroH / 2 + 6, heroW, heroH, 28)
-      ctx.fillStyle = this.claimed10x ? '#94A3B8' : '#C84B0E'
-      ctx.fill()
-      this.roundRect(-heroW / 2, -heroH / 2, heroW, heroH, 28)
-      if (this.claimed10x) {
-        ctx.fillStyle = '#CBD5E1'
-      } else {
-        const gHero = ctx.createLinearGradient(0, -heroH / 2, 0, heroH / 2)
-        gHero.addColorStop(0, '#FFB74D')
-        gHero.addColorStop(0.52, '#FF8A2B')
-        gHero.addColorStop(1, '#F56B1D')
-        ctx.fillStyle = gHero
-      }
-      ctx.fill()
-      ctx.strokeStyle = '#FFF8E7'
-      ctx.lineWidth = 3
-      ctx.stroke()
-      ctx.fillStyle = '#FFFFFF'
-      ctx.font = this.fDisp(19, 900)
-      ctx.textAlign = 'center'
-      ctx.fillText(this.claimed10x ? '已领 10 倍奖励' : '🎬 10 倍奖励  +50🪙', 0, 1)
-      ctx.restore()
-      this.addHit('win_10x', cx + 20, heroY, heroW, heroH + 6, () => {
-        if (this.claimed10x) return
-        this.runRewardedAd('win_10x', () => {
-          this.claimed10x = true
-          this.player.addCoins(45)
-          this.spawnFlyCoins(W / 2, heroY + 18, 8)
-          this.showToast('10倍奖励已到账（本关共得 50 金币）！', '', 3000)
+      // 6. Bottom full-width Hero Button: "🎬 10 倍奖励" (HIDDEN in WeChat review build when REWARDED_AD_UNIT_ID is empty)
+      if (isRewardedAdAvailable()) {
+        const heroY = btnY + 58
+        const heroW = cw - 40
+        const heroH = 56
+        const heroPulse = this.claimed10x ? 1 : 1 + 0.018 * ((Math.sin(this.now / 350) + 1) / 2)
+        ctx.save()
+        ctx.translate(W / 2, heroY + heroH / 2)
+        ctx.scale(heroPulse, heroPulse)
+        this.roundRect(-heroW / 2, -heroH / 2 + 6, heroW, heroH, 28)
+        ctx.fillStyle = this.claimed10x ? '#94A3B8' : '#C84B0E'
+        ctx.fill()
+        this.roundRect(-heroW / 2, -heroH / 2, heroW, heroH, 28)
+        if (this.claimed10x) {
+          ctx.fillStyle = '#CBD5E1'
+        } else {
+          const gHero = ctx.createLinearGradient(0, -heroH / 2, 0, heroH / 2)
+          gHero.addColorStop(0, '#FFB74D')
+          gHero.addColorStop(0.52, '#FF8A2B')
+          gHero.addColorStop(1, '#F56B1D')
+          ctx.fillStyle = gHero
+        }
+        ctx.fill()
+        ctx.strokeStyle = '#FFF8E7'
+        ctx.lineWidth = 3
+        ctx.stroke()
+        ctx.fillStyle = '#FFFFFF'
+        ctx.font = this.fDisp(19, 900)
+        ctx.textAlign = 'center'
+        ctx.fillText(this.claimed10x ? '已领 10 倍奖励' : '🎬 10 倍奖励  +50🪙', 0, 1)
+        ctx.restore()
+        this.addHit('win_10x', cx + 20, heroY, heroW, heroH + 6, () => {
+          if (this.claimed10x) return
+          this.runRewardedAd('win_10x', () => {
+            this.claimed10x = true
+            this.player.addCoins(45)
+            this.spawnFlyCoins(W / 2, heroY + 18, 8)
+            this.showToast('10倍奖励已到账（本关共得 50 金币）！', '', 3000)
+          })
         })
-      })
+      }
     } else if (this.modal === 'revive') {
+      const adOk = isRewardedAdAvailable()
       ctx.font = this.fBody(20, 800)
       ctx.fillStyle = '#4E342E'
       ctx.fillText('红心用完啦', W / 2, cy + 48)
       ctx.font = this.fBody(14, 600)
       ctx.fillStyle = '#5D4037'
-      ctx.fillText('看视频满血复活保留进度，不会断连胜！', W / 2, cy + 84)
-      this.drawPillText(cx + 24, cy + 116, cw - 48, 46, '看视频满血复活', '#FF7A1A', '#FFFFFF', 17)
-      this.addHit('revive_ad', cx + 24, cy + 116, cw - 48, 46, () => {
-        this.runRewardedAd('revive', () => {
-          this.engine?.revive()
-          this.modal = ''
-          this.showToast('已满血复活，继续冲关！')
+      ctx.fillText(adOk ? '看视频满血复活保留进度，不会断连胜！' : '免费重玩本关或返回主页休息一下吧~', W / 2, cy + 84)
+      if (adOk) {
+        this.drawPillText(cx + 24, cy + 116, cw - 48, 46, '看视频满血复活', '#FF7A1A', '#FFFFFF', 17)
+        this.addHit('revive_ad', cx + 24, cy + 116, cw - 48, 46, () => {
+          this.runRewardedAd('revive', () => {
+            this.engine?.revive()
+            this.modal = ''
+            this.showToast('已满血复活，继续冲关！')
+          })
         })
-      })
-      this.drawPillText(cx + 24, cy + 174, cw - 48, 44, '重玩本关（免体力）', '#E2E8F0', '#4E342E', 15.5)
-      this.addHit('revive_restart', cx + 24, cy + 174, cw - 48, 44, () => {
+      }
+      const rY = adOk ? cy + 174 : cy + 132
+      this.drawPillText(cx + 24, rY, cw - 48, 44, '重玩本关（免体力）', '#52D938', '#FFFFFF', 16)
+      this.addHit('revive_restart', cx + 24, rY, cw - 48, 44, () => {
         this.player.data.winStreak = 0
         this.player.save()
         if (this.level) this.startLevel(this.level.id, this.isDaily, true, true)
       })
-      this.drawPillText(cx + 24, cy + 230, cw - 48, 42, '🏠 回主页', '#F1F5F9', '#5D4037', 15)
-      this.addHit('revive_home', cx + 24, cy + 230, cw - 48, 42, () => {
+      this.drawPillText(cx + 24, rY + 56, cw - 48, 42, '🏠 回主页', '#F1F5F9', '#5D4037', 15)
+      this.addHit('revive_home', cx + 24, rY + 56, cw - 48, 42, () => {
         this.player.data.winStreak = 0
         this.player.save()
         this.scene = 'home'
@@ -2672,33 +2750,40 @@ export class MaomaoCanvasApp {
       })
     } else if (this.modal === 'energy') {
       const isFull = this.player.data.stamina >= MAX_STAMINA
-      ctx.font = '900 20px sans-serif'
-      ctx.fillText('补充体力', W / 2, cy + 62)
-      ctx.font = '600 13px sans-serif'
-      ctx.fillStyle = '#475569'
+      const adOk = isRewardedAdAvailable()
+      ctx.font = this.fBody(20, 800)
+      ctx.fillStyle = '#4E342E'
+      ctx.fillText('体力状态', W / 2, cy + 62)
+      ctx.font = this.fBody(14, 600)
+      ctx.fillStyle = '#5D4037'
       ctx.fillText(`当前 ${this.player.data.stamina}/${MAX_STAMINA} · 每5分钟恢复1点（上限16）`, W / 2, cy + 112)
-      this.drawPillText(
-        cx + 24,
-        cy + 172,
-        cw - 48,
-        46,
-        isFull ? '体力已满（16/16）' : '看视频领体力 (+6)',
-        isFull ? '#CBD5E1' : '#FF7A1A',
-        '#FFFFFF'
-      )
-      this.addHit('energy_ad', cx + 24, cy + 172, cw - 48, 46, () => {
-        if (isFull) return
-        this.runRewardedAd('energy', () => {
-          this.player.addStamina(6)
-          const targetLv = this.pendingNextLevel
-          this.pendingNextLevel = null
-          this.modal = ''
-          this.showToast('体力已补充！')
-          if (targetLv !== null) {
-            this.startLevel(targetLv, false)
-          }
+      if (adOk) {
+        this.drawPillText(
+          cx + 24,
+          cy + 172,
+          cw - 48,
+          46,
+          isFull ? '体力已满（16/16）' : '看视频领体力 (+6)',
+          isFull ? '#CBD5E1' : '#FF7A1A',
+          '#FFFFFF'
+        )
+        this.addHit('energy_ad', cx + 24, cy + 172, cw - 48, 46, () => {
+          if (isFull) return
+          this.runRewardedAd('energy', () => {
+            this.player.addStamina(6)
+            const targetLv = this.pendingNextLevel
+            this.pendingNextLevel = null
+            this.modal = ''
+            this.showToast('体力已补充！')
+            if (targetLv !== null) {
+              this.startLevel(targetLv, false)
+            }
+          })
         })
-      })
+      } else {
+        this.drawPillText(cx + 24, cy + 172, cw - 48, 46, '我知道了', '#52D938', '#FFFFFF', 17)
+        this.addHit('energy_ok', cx + 24, cy + 172, cw - 48, 46, () => { this.modal = '' })
+      }
     } else if (this.modal === 'pause') {
       ctx.font = this.fDisp(20, 900)
       ctx.fillStyle = '#4E342E'
@@ -2885,6 +2970,35 @@ export class MaomaoCanvasApp {
         ctx.fillText('我知道了，去添加', W / 2, btnY + 23)
         this.addHit('desktop_ok', cx + 24, btnY, cw - 48, 50, () => { this.modal = '' })
       }
+    } else if (this.modal === 'ageRating') {
+      ctx.font = this.fBody(20, 800)
+      ctx.fillStyle = '#4E342E'
+      ctx.textAlign = 'center'
+      ctx.fillText(AGE_RATING_TITLE, W / 2, cy + 34)
+      ctx.textAlign = 'left'
+      ctx.font = this.fBody(12.5, 600)
+      ctx.fillStyle = '#4E342E'
+      const maxTextW = cw - 44
+      let curY = cy + 64
+      for (const clause of AGE_RATING_CLAUSES) {
+        let line = ''
+        for (const chChar of clause) {
+          if (ctx.measureText(line + chChar).width > maxTextW && line.length > 0) {
+            ctx.fillText(line, cx + 22, curY)
+            curY += 19
+            line = chChar
+          } else {
+            line += chChar
+          }
+        }
+        if (line) {
+          ctx.fillText(line, cx + 22, curY)
+          curY += 24
+        }
+      }
+      ctx.textAlign = 'center'
+      this.drawPillText(cx + 24, cy + ch - 62, cw - 48, 44, '我知道了', '#52D938', '#FFFFFF', 17)
+      this.addHit('age_ok', cx + 24, cy + ch - 62, cw - 48, 44, () => { this.modal = '' })
     }
   }
 }
