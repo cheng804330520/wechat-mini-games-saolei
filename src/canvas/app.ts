@@ -608,7 +608,7 @@ export class MaomaoCanvasApp {
       this.vibrate('heavy')
       healingAudio.playSfx('err')
       this.shakeCell = `${r},${c}`
-      this.shakeUntil = this.now + 340
+      this.shakeUntil = this.now + (this.engine.hearts <= 0 ? 1200 : 480)
       this.showToast('这里没有宠物哦！（红心 -1）')
       this.persistRunIfMain()
       if (this.engine.hearts <= 0) {
@@ -617,7 +617,7 @@ export class MaomaoCanvasApp {
     }
   }
 
-  private async startLevel(lvId: number, daily = false, forceReset = false) {
+  private async startLevel(lvId: number, daily = false, forceReset = false, freeRestart = false) {
     const saved = !daily && !forceReset ? this.player.data.savedRun : null
     const resuming = !!(saved && saved.levelId === lvId)
 
@@ -626,7 +626,7 @@ export class MaomaoCanvasApp {
       this.player.saveRunProgress(null)
     }
 
-    if (!daily && !resuming && !this.player.chargeForLevel(lvId)) {
+    if (!daily && !resuming && !freeRestart && !this.player.chargeForLevel(lvId)) {
       this.pendingNextLevel = lvId
       this.modal = 'energy'
       return
@@ -649,7 +649,11 @@ export class MaomaoCanvasApp {
     this.step7Targets = []
     this.levelStartTs = this.now
     this.bigBoardBannerUntil = !daily && lv.isBoss ? this.now + 1200 : 0
-    if (!daily && lvId === 2) {
+    if (lv.size >= 7 && !this.player.data.colorblind && !this.p.storageGet('maomao_bigboard_cb_tip_shown', '')) {
+      this.p.storageSet('maomao_bigboard_cb_tip_shown', '1')
+      this.gentleTipText = '大棋盘颜色较多，可点右下角开启「纹路」更好区分哦~'
+      this.gentleTipUntil = this.now + 3500
+    } else if (!daily && lvId === 2) {
       this.gentleTipText = '💡 小技巧：先找格子最少的色块下手~'
       this.gentleTipUntil = this.now + 3000
     } else if (!daily && lvId === 3) {
@@ -1376,11 +1380,11 @@ export class MaomaoCanvasApp {
       const colW = bw / 3
       ruleSpecs.forEach((spec, idx) => {
         const slotX = bx + colW * idx
-        // Mini 3x3 grid icon (27x27) on left of label
-        const gx = slotX + 8
-        const gy = ruleY + (cardH - 27) / 2
-        const cs = 8
-        const gp = 1.5
+        // Mini 3x3 grid icon (22x22px) on left of label so 375px screen never clips "1"
+        const gx = slotX + 5
+        const gy = ruleY + (cardH - 22) / 2
+        const cs = 6.5
+        const gp = 1.25
         for (let rr = 0; rr < 3; rr++) {
           for (let cc = 0; cc < 3; cc++) {
             const cx = gx + cc * (cs + gp)
@@ -1408,7 +1412,7 @@ export class MaomaoCanvasApp {
               if (pImg) ctx.drawImage(pImg, cx - 1, cy - 1, cs + 2, cs + 2)
             } else if (isX) {
               ctx.fillStyle = 'rgba(34,48,60,0.68)'
-              ctx.font = 'bold 7px sans-serif'
+              ctx.font = 'bold 6px sans-serif'
               ctx.textAlign = 'center'
               ctx.textBaseline = 'middle'
               ctx.fillText('×', cx + cs / 2, cy + cs / 2 + 0.5)
@@ -1419,7 +1423,7 @@ export class MaomaoCanvasApp {
         ctx.fillStyle = '#2B4C7E'
         ctx.textAlign = 'left'
         ctx.textBaseline = 'middle'
-        ctx.fillText(spec.label, gx + 31, ruleY + cardH / 2)
+        ctx.fillText(spec.label, gx + 25, ruleY + cardH / 2)
         if (idx < 2) {
           ctx.fillStyle = '#DFECF7'
           ctx.fillRect(bx + colW * (idx + 1) - 0.75, ruleY + 8, 1.5, cardH - 16)
@@ -1579,6 +1583,13 @@ export class MaomaoCanvasApp {
             this.cellSprites.set(key, cellSp)
           }
           this.drawPet(cellPetId, 0, -2, cellSize * 0.96 * petScale * (isJust ? rFx.hopBoost : 1), isJust || isWin, false, extraDx, extraRot, cellSp)
+        }
+
+        if (this.shakeCell === key && this.now < this.shakeUntil) {
+          ctx.strokeStyle = '#EF4444'
+          ctx.lineWidth = 4
+          this.roundRect(-cellSize / 2 + 2, -cellSize / 2 + 2, cellSize - 4, cellSize - 4, 10)
+          ctx.stroke()
         }
 
         ctx.restore()
@@ -1948,9 +1959,15 @@ export class MaomaoCanvasApp {
     ctx.fillStyle = '#FFFFFF'
     ctx.fill()
 
-    if (this.modal !== 'win' && this.modal !== 'revive') {
+    if (this.modal !== 'win') {
       drawCloseIcon(ctx, cx + cw - 24, cy + 24, 7)
       this.addHit('modal_close', cx + cw - 44, cy + 4, 40, 40, () => {
+        if (this.modal === 'revive') {
+          this.player.data.winStreak = 0
+          this.player.save()
+          this.scene = 'home'
+          healingAudio.playBgm('home')
+        }
         this.modal = ''
         this.pendingBuySkin = null
       })
@@ -2535,24 +2552,33 @@ export class MaomaoCanvasApp {
         })
       })
     } else if (this.modal === 'revive') {
-      ctx.font = '900 21px sans-serif'
-      ctx.fillText('红心用完啦', W / 2, cy + 60)
-      ctx.font = '600 13px sans-serif'
-      ctx.fillStyle = '#475569'
-      ctx.fillText('看视频满血复活保留进度，不会断连胜！', W / 2, cy + 102)
-      this.drawPillText(cx + 24, cy + 150, cw - 48, 46, '看视频满血复活', '#FF7A1A', '#FFFFFF')
-      this.addHit('revive_ad', cx + 24, cy + 150, cw - 48, 46, () => {
+      ctx.font = this.fBody(20, 800)
+      ctx.fillStyle = '#4E342E'
+      ctx.fillText('红心用完啦', W / 2, cy + 48)
+      ctx.font = this.fBody(14, 600)
+      ctx.fillStyle = '#5D4037'
+      ctx.fillText('看视频满血复活保留进度，不会断连胜！', W / 2, cy + 84)
+      this.drawPillText(cx + 24, cy + 116, cw - 48, 46, '看视频满血复活', '#FF7A1A', '#FFFFFF', 17)
+      this.addHit('revive_ad', cx + 24, cy + 116, cw - 48, 46, () => {
         this.runRewardedAd('revive', () => {
           this.engine?.revive()
           this.modal = ''
           this.showToast('已满血复活，继续冲关！')
         })
       })
-      this.drawPillText(cx + 24, cy + 212, cw - 48, 44, '断连胜重玩本关 (-2体力)', '#E2E8F0', '#475569')
-      this.addHit('revive_restart', cx + 24, cy + 212, cw - 48, 44, () => {
+      this.drawPillText(cx + 24, cy + 174, cw - 48, 44, '重玩本关（免体力）', '#E2E8F0', '#4E342E', 15.5)
+      this.addHit('revive_restart', cx + 24, cy + 174, cw - 48, 44, () => {
         this.player.data.winStreak = 0
         this.player.save()
-        if (this.level) this.startLevel(this.level.id, this.isDaily, true)
+        if (this.level) this.startLevel(this.level.id, this.isDaily, true, true)
+      })
+      this.drawPillText(cx + 24, cy + 230, cw - 48, 42, '🏠 回主页', '#F1F5F9', '#5D4037', 15)
+      this.addHit('revive_home', cx + 24, cy + 230, cw - 48, 42, () => {
+        this.player.data.winStreak = 0
+        this.player.save()
+        this.scene = 'home'
+        this.modal = ''
+        healingAudio.playBgm('home')
       })
     } else if (this.modal === 'energy') {
       const isFull = this.player.data.stamina >= MAX_STAMINA
@@ -2612,19 +2638,12 @@ export class MaomaoCanvasApp {
         healingAudio.playBgm('home')
       })
     } else if (this.modal === 'exitConfirm') {
-      const hasProg = !!(this.engine && (this.engine.getFoundCount() > 0 || this.engine.history.length > 0))
-      const showGuard = shouldShowStreakExitGuard(this.player.data.winStreak, hasProg)
       ctx.font = this.fBody(20, 800)
       ctx.fillStyle = '#4E342E'
-      ctx.fillText(showGuard ? '连胜记录将被打断！' : '确认退出本关？', W / 2, cy + 50)
+      ctx.fillText('返回主页？', W / 2, cy + 50)
       ctx.font = this.fBody(15, 600)
       ctx.fillStyle = '#5D4037'
-      if (showGuard) {
-        ctx.fillText(`当前连胜 ${this.player.data.winStreak}，确定要直接退出吗？`, W / 2, cy + 102)
-      } else {
-        ctx.fillText('中途退出不退还体力，但会保留当前棋盘进度', W / 2, cy + 96)
-        ctx.fillText('下次进入本关可免费断点续玩', W / 2, cy + 124)
-      }
+      ctx.fillText('返回主页将保留当前进度，随时可免费续玩', W / 2, cy + 104)
       // .modal-btn-candy-green
       this.roundRect(cx + 24, cy + 168 + 5, cw - 48, 46, 23)
       ctx.fillStyle = '#219444'
@@ -2655,12 +2674,8 @@ export class MaomaoCanvasApp {
       ctx.stroke()
       ctx.fillStyle = '#5D4037'
       ctx.font = this.fBody(16, 800)
-      ctx.fillText('直接退出', W / 2, cy + 252)
+      ctx.fillText('返回主页', W / 2, cy + 252)
       this.addHit('exit_confirm', cx + 24, cy + 230, cw - 48, 48, () => {
-        if (showGuard) {
-          this.player.data.winStreak = 0
-          this.player.save()
-        }
         this.persistRunIfMain()
         this.scene = 'home'
         this.modal = ''
