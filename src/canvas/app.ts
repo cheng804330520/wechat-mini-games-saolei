@@ -13,7 +13,7 @@ import {
 } from '@/core/ageRatingCompliance'
 import { BG_THEMES } from '@/core/config'
 import { MAX_STAMINA } from '@/core/economyAndState'
-import { initGameClubButton, syncGameClubVisibility } from '@/core/gameClubManager'
+import { mountTransparentGameClubOver, setGameClubOverlayVisible } from '@/core/gameClubCloudOverlay'
 import { GameEngine } from '@/core/gameEngine'
 import { isRewardedAdAvailable, showRewardedVideoAd } from '@/core/wxAdComplianceWrapper'
 import {
@@ -207,7 +207,6 @@ export class MaomaoCanvasApp {
     this.now = Date.now()
     this.lastFrameTs = this.now
     this.nextGlanceTs = this.now + 2800
-    initGameClubButton()
     initAddToDesktopListener(() => {
       this.showToast('🎉 已从桌面/我的小程序进入，快去首页「添加桌面」领奖吧！', '', 3200)
     })
@@ -892,14 +891,14 @@ export class MaomaoCanvasApp {
     const H = this.p.height
     this.hitRects = []
 
-    // Strictly sync WeChat official GameClub button: ONLY visible on Home with no modal & no splash!
-    syncGameClubVisibility(this.now >= this.splashUntil && this.scene === 'home' && !this.modal && !this.adOverlayText)
+    // Strictly sync transparent WeChat GameClub overlay: ONLY visible on Home with no modal & no splash!
+    setGameClubOverlayVisible(this.now >= this.splashUntil && this.scene === 'home' && !this.modal && !this.adOverlayText)
 
     const bgColor = BG_THEMES.find((t) => t.id === this.player.data.bgTheme)?.color || '#EEF9F2'
     ctx.fillStyle = bgColor
     ctx.fillRect(0, 0, W, H)
 
-    // Launch Splash Screen (1.6s): 3D Logo + Progress Bar + CADPA 8+ + 32-char Health Game Advice
+    // Launch Splash Screen (1.6s): 3D Logo + Progress Bar + 13px #4B5563 32-char Health Game Advice (no self-drawn 8+)
     if (this.now < this.splashUntil) {
       const prog = Math.min(1, Math.max(0.1, 1 - (this.splashUntil - this.now) / 1600))
       const logoImg = this.assets.getUiImage('logo_maomao')
@@ -917,15 +916,11 @@ export class MaomaoCanvasApp {
       this.roundRect(px, py, Math.max(12, pw * prog), 12, 6)
       ctx.fillStyle = '#52D938'
       ctx.fill()
-      const cadpaImg = this.assets.getUiImage('cadpa_8plus')
-      if (cadpaImg) {
-        ctx.drawImage(cadpaImg, W / 2 - 22, H - 134, 44, 56)
-      }
-      ctx.fillStyle = '#64748B'
-      ctx.font = this.fBody(11, 600)
+      ctx.fillStyle = '#4B5563'
+      ctx.font = this.fBody(13, 600)
       ctx.textAlign = 'center'
-      ctx.fillText(HEALTH_GAME_ADVICE_LINES[0], W / 2, H - 56)
-      ctx.fillText(HEALTH_GAME_ADVICE_LINES[1], W / 2, H - 38)
+      ctx.fillText(HEALTH_GAME_ADVICE_LINES[0], W / 2, H - 52)
+      ctx.fillText(HEALTH_GAME_ADVICE_LINES[1], W / 2, H - 30)
       return
     }
 
@@ -1215,6 +1210,10 @@ export class MaomaoCanvasApp {
       },
       desktopStatus.canClaimNow ? '!' : undefined
     )
+    drawCloudCapsule(12, sideY + 160, 'icon_gameclub', '游戏圈', () => {
+      this.showToast('请在微信小游戏内进入游戏圈交流~')
+    })
+    mountTransparentGameClubOver({ left: 12, top: sideY + 160, width: 70, height: 74 })
     drawCloudCapsule(
       W - 82,
       sideY,
@@ -1317,22 +1316,6 @@ export class MaomaoCanvasApp {
         return
       }
       this.startLevel(this.player.data.currentLevel, false)
-    })
-
-    // Bottom-left CADPA 8+ age-rating badge (44px wide, symmetrical with WeChat GameClub on bottom-right)
-    const cadpaImg = this.assets.getUiImage('cadpa_8plus')
-    const cadpaW = 44
-    const cadpaH = 56
-    const cadpaX = 16
-    const cadpaY = H - cadpaH - 22
-    if (cadpaImg) {
-      ctx.drawImage(cadpaImg, cadpaX, cadpaY, cadpaW, cadpaH)
-    } else {
-      this.drawPillText(cadpaX, cadpaY + 14, cadpaW, 28, '8+', '#2EB8FF', '#FFFFFF', 14)
-    }
-    this.addHit('cadpa_8plus', cadpaX - 4, cadpaY - 4, cadpaW + 8, cadpaH + 8, () => {
-      healingAudio.playSfx('click')
-      this.modal = 'ageRating'
     })
   }
 
