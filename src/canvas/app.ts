@@ -16,6 +16,7 @@ import { MAX_STAMINA } from '@/core/economyAndState'
 import { mountTransparentGameClubOver, setGameClubOverlayVisible } from '@/core/gameClubCloudOverlay'
 import { GameEngine } from '@/core/gameEngine'
 import { isRewardedAdAvailable, showRewardedVideoAd } from '@/core/wxAdComplianceWrapper'
+import { initWeChatShareMenu, shareVictoryToFriend } from '@/core/wxShareSetup'
 import {
   initVibrationSetting,
   setVibrationEnabled,
@@ -207,6 +208,10 @@ export class MaomaoCanvasApp {
     this.now = Date.now()
     this.lastFrameTs = this.now
     this.nextGlanceTs = this.now + 2800
+    initWeChatShareMenu(() => ({
+      level: this.player.data.currentLevel,
+      streak: this.player.data.winStreak
+    }))
     initAddToDesktopListener(() => {
       this.showToast('🎉 已从桌面/我的小程序进入，快去首页「添加桌面」领奖吧！', '', 3200)
     })
@@ -1364,10 +1369,10 @@ export class MaomaoCanvasApp {
         STEP6_FREE_FINISH_TWO: 6
       }
       const stepNum = stepIdxMap[this.onboardingStep] || 1
-      this.drawPillText(14, top, 134, 34, `互动教学 ${stepNum}/7`, 'rgba(255,255,255,0.96)', '#4E342E', 15.5)
-      const skipX = W - 108 - 64
-      this.drawPillText(skipX, top, 64, 34, '跳过', 'rgba(255,255,255,0.88)', '#64748B', 14.5)
-      this.addHit('tut_skip', skipX, top, 64, 34, () => {
+      // Left-aligned [ 1/7 ] + [ 跳过 ] with 204px right safe-zone for WeChat expanded "🎮+ 更多游戏"
+      this.drawPillText(12, top, 98, 34, `教学 ${stepNum}/7`, 'rgba(255,255,255,0.96)', '#4E342E', 14.5)
+      this.drawPillText(118, top, 52, 34, '跳过', 'rgba(255,255,255,0.88)', '#64748B', 14)
+      this.addHit('tut_skip', 118, top, 52, 34, () => {
         this.onboardingStep = 'DONE'
         this.tapAgainCell = null
         this.player.markOnboardingDone()
@@ -1379,7 +1384,7 @@ export class MaomaoCanvasApp {
         }
       })
     } else {
-      // Top HUD Row 1: strictly left-aligned with 102px right safe-zone for WeChat capsule (... | ◎)
+      // Row 1: strictly left-half [ < 返回 ] [ ⚙️ 设置 ] [ 第 X 关 ] (right >= 204px clear for WeChat "🎮+ 更多游戏")
       this.drawPillBg(12, top, 34, 34)
       drawBackArrow(ctx, 29, top + 17, 7)
       this.addHit('back_home', 12, top, 34, 34, () => {
@@ -1387,30 +1392,40 @@ export class MaomaoCanvasApp {
         this.modal = 'exitConfirm'
       })
 
-      const title = this.isDaily ? '每日挑战 7×7' : `第 ${this.level.id} 关${this.level.relax ? ' · 轻松' : ''}`
-      this.drawPillText(52, top, 114, 34, title, 'rgba(255,255,255,0.96)', '#4E342E', 15)
-
-      this.drawPillBg(172, top, 56, 34)
-      drawHeartIcon(ctx, 189, top + 17, 7, this.engine.hearts >= 1)
-      drawHeartIcon(ctx, 211, top + 17, 7, this.engine.hearts >= 2)
-
-      this.drawPillBg(234, top, 34, 34)
-      drawGearIcon(ctx, 251, top + 17, 8)
-      this.addHit('game_pause', 234, top, 34, 34, () => {
+      this.drawPillBg(52, top, 34, 34)
+      drawGearIcon(ctx, 69, top + 17, 8)
+      this.addHit('game_pause', 52, top, 34, 34, () => {
         healingAudio.playSfx('click')
         this.modal = 'pause'
       })
 
-      // Top HUD Row 2: centered [🐾 剩余：X] + [⏱ 00:00] + [? 规则]
+      const title = this.isDaily ? '每日 7×7' : `第 ${this.level.id} 关`
+      const lvW = Math.min(92, Math.max(72, W - 204 - 92))
+      this.drawPillText(92, top, lvW, 34, title, 'rgba(255,255,255,0.96)', '#4E342E', 15)
+
+      // Row 2: centered 4 compact pills [ ❤️❤️ ] [ 🐾 剩余: X ] [ ⏱ 00:00 ] [ ? 规则 ]
       const subY = top + 42
       const sec = Math.floor(this.elapsedMs / 1000)
       const m = String(Math.floor(sec / 60)).padStart(2, '0')
       const s = String(sec % 60).padStart(2, '0')
       const remaining = Math.max(0, this.level.size - this.engine.getFoundCount())
-      this.drawPillText(W / 2 - 140, subY, 118, 28, `🐾 剩余：${remaining}`, 'rgba(255,255,255,0.94)', '#4E342E', 14.5)
-      this.drawPillText(W / 2 - 14, subY, 84, 28, `⏱ ${m}:${s}`, 'rgba(255,255,255,0.92)', '#795548', 14)
-      this.drawPillText(W / 2 + 78, subY, 62, 28, '? 规则', 'rgba(255,255,255,0.94)', '#0284C7', 14)
-      this.addHit('top_help', W / 2 + 78, subY, 62, 28, () => {
+      const wHeart = 52
+      const wRem = 96
+      const wTime = 78
+      const wRule = 58
+      const g2 = 6
+      const row2W = wHeart + wRem + wTime + wRule + g2 * 3
+      const r2x = Math.round((W - row2W) / 2)
+
+      this.drawPillBg(r2x, subY, wHeart, 28)
+      drawHeartIcon(ctx, r2x + 16, subY + 14, 6.5, this.engine.hearts >= 1)
+      drawHeartIcon(ctx, r2x + 36, subY + 14, 6.5, this.engine.hearts >= 2)
+
+      this.drawPillText(r2x + wHeart + g2, subY, wRem, 28, `🐾 剩余:${remaining}`, 'rgba(255,255,255,0.94)', '#4E342E', 13.5)
+      this.drawPillText(r2x + wHeart + wRem + g2 * 2, subY, wTime, 28, `⏱ ${m}:${s}`, 'rgba(255,255,255,0.92)', '#795548', 13.5)
+      const ruleX = r2x + wHeart + wRem + wTime + g2 * 3
+      this.drawPillText(ruleX, subY, wRule, 28, '? 规则', 'rgba(255,255,255,0.94)', '#0284C7', 13.5)
+      this.addHit('top_help', ruleX, subY, wRule, 28, () => {
         healingAudio.playSfx('click')
         this.modal = 'guide'
       })
@@ -2029,7 +2044,9 @@ export class MaomaoCanvasApp {
       this.modal === 'skins'
         ? Math.min(H - 28, 636)
         : this.modal === 'settings'
-          ? 426
+          ? 368
+          : this.modal === 'pause'
+            ? 392
           : this.modal === 'checkin'
             ? 430
         : this.modal === 'win'
@@ -2437,13 +2454,6 @@ export class MaomaoCanvasApp {
       })
       this.drawPillText(cx + 24, cy + 298, cw - 48, 42, '📖 玩法教学（重温 7 步互动教学）', '#E0F2FE', '#0284C7', 14.5)
       this.addHit('set_tutorial', cx + 24, cy + 298, cw - 48, 42, () => this.startOnboardingBoard(true))
-      this.drawPillText(cx + 24, cy + 354, cw - 48, 42, '清除本地存档（重置进度）', '#FEE2E2', '#DC2626', 14.5)
-      this.addHit('set_clear', cx + 24, cy + 354, cw - 48, 42, () => {
-        this.player.clearSave()
-        this.modal = ''
-        this.showToast('存档已重置，进入新手互动教学~')
-        this.startOnboardingBoard(false)
-      })
     } else if (this.modal === 'checkin') {
       ctx.font = this.fDisp(20, 900)
       ctx.fillStyle = '#4E342E'
@@ -2623,16 +2633,10 @@ export class MaomaoCanvasApp {
       ctx.fillText('好友', shX + shW / 2 + 1, shY + 56)
       ctx.restore()
       this.addHit('win_share', shX, shY, shW, shH, () => {
-        const shareText = `我在《猫猫藏哪啦》已连胜 ${curStreak} 关，通关第 ${this.level?.id} 关啦！快来挑战~`
-        const wxAny = (globalThis as any).wx
-        if (this.p.isWechat && wxAny && typeof wxAny.shareAppMessage === 'function') {
-          wxAny.shareAppMessage({ title: shareText })
-        } else {
-          try {
-            navigator.clipboard?.writeText(shareText)
-          } catch {
-            // ignore
-          }
+        const sec = Math.floor(this.elapsedMs / 1000)
+        const timeStr = `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`
+        shareVictoryToFriend(this.level?.id || 1, curStreak, timeStr)
+        if (!this.p.isWechat) {
           this.showToast('战绩文案已复制，快去分享给好友吧！', '', 2800)
         }
       })
@@ -2796,28 +2800,58 @@ export class MaomaoCanvasApp {
         this.addHit('energy_ok', cx + 24, cy + 172, cw - 48, 46, () => { this.modal = '' })
       }
     } else if (this.modal === 'pause') {
-      ctx.font = this.fDisp(20, 900)
+      ctx.font = this.fBody(20, 800)
       ctx.fillStyle = '#4E342E'
-      ctx.fillText('设置与暂停', W / 2, cy + 48)
+      ctx.fillText('设置与暂停', W / 2, cy + 38)
       ctx.font = this.fBody(13.5, 600)
       ctx.fillStyle = '#795548'
-      ctx.fillText('计时器已暂停，随时可以继续推理~', W / 2, cy + 84)
-      const muted = !this.player.data.bgmOn && !this.player.data.sfxOn
-      this.drawPillText(
-        cx + 24,
-        cy + 112,
-        cw - 48,
-        42,
-        muted ? '🔇 音乐与音效：已静音（点此开启）' : '🔊 音乐与音效：已开启（点此静音）',
-        muted ? '#F1F5F9' : '#E0F2FE',
-        muted ? '#64748B' : '#0284C7',
-        14.5
-      )
-      this.addHit('pause_mute', cx + 24, cy + 112, cw - 48, 42, () => this.toggleQuickMute())
-      this.drawPillText(cx + 24, cy + 166, cw - 48, 46, '继续游戏', '#52D938', '#FFFFFF', 18)
-      this.addHit('pause_resume', cx + 24, cy + 166, cw - 48, 46, () => { this.modal = '' })
-      this.drawPillText(cx + 24, cy + 224, cw - 48, 44, '返回主页（保留进度）', '#F1F5F9', '#475569', 15)
-      this.addHit('pause_home', cx + 24, cy + 224, cw - 48, 44, () => {
+      ctx.fillText('计时器已暂停，随时可以继续推理~', W / 2, cy + 68)
+      const pauseRows: { label: string; on: boolean; toggle: () => void }[] = [
+        {
+          label: '背景音乐',
+          on: this.player.data.bgmOn,
+          toggle: () => {
+            this.player.data.bgmOn = !this.player.data.bgmOn
+            this.player.save()
+            healingAudio.setBgmEnabled(this.player.data.bgmOn)
+          }
+        },
+        {
+          label: '游戏音效',
+          on: this.player.data.sfxOn,
+          toggle: () => {
+            this.player.data.sfxOn = !this.player.data.sfxOn
+            this.player.save()
+            healingAudio.setSfxEnabled(this.player.data.sfxOn)
+          }
+        },
+        {
+          label: '震动反馈',
+          on: this.player.data.vibrateOn,
+          toggle: () => {
+            this.player.data.vibrateOn = !this.player.data.vibrateOn
+            setVibrationEnabled(this.player.data.vibrateOn)
+            this.player.save()
+          }
+        }
+      ]
+      pauseRows.forEach((row, i) => {
+        const ry = cy + 92 + i * 52
+        this.roundRect(cx + 20, ry, cw - 40, 44, 12)
+        ctx.fillStyle = '#F8FAFC'
+        ctx.fill()
+        ctx.fillStyle = '#1E293B'
+        ctx.font = this.fBody(15, 700)
+        ctx.textAlign = 'left'
+        ctx.fillText(row.label, cx + 34, ry + 22)
+        this.drawPillText(cx + cw - 92, ry + 8, 60, 28, row.on ? '开' : '关', row.on ? '#52D938' : '#CBD5E1', '#FFFFFF', 14)
+        this.addHit(`pause_set_${i}`, cx + 20, ry, cw - 40, 44, row.toggle)
+      })
+      ctx.textAlign = 'center'
+      this.drawPillText(cx + 24, cy + 262, cw - 48, 46, '继续游戏', '#52D938', '#FFFFFF', 18)
+      this.addHit('pause_resume', cx + 24, cy + 262, cw - 48, 46, () => { this.modal = '' })
+      this.drawPillText(cx + 24, cy + 320, cw - 48, 44, '返回主页（保留进度）', '#F1F5F9', '#475569', 15)
+      this.addHit('pause_home', cx + 24, cy + 320, cw - 48, 44, () => {
         this.persistRunIfMain()
         this.scene = 'home'
         this.modal = ''

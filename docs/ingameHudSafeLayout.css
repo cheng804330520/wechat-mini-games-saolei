@@ -1,0 +1,138 @@
+/* ============================================================================
+ * 猫猫藏哪啦 v1.0.1 — 对局顶栏 & 新手引导顶栏 微信「🎮+ 更多游戏」零遮挡布局
+ *
+ * 根因：刚进入微信小游戏对局时，右上角会展开「🎮+ 更多游戏」黑色长胶囊（宽约 92px），
+ * 加上微信原生胶囊（宽约 87px）与边距，右上角共占据约 196~204px 宽度。
+ * 方案：
+ *   Row 1（胶囊同行）：仅放左半区 [< 返回] [⚙️ 设置] [第 X 关]，右侧硬留 204px 净空区！
+ *   Row 2（胶囊正下方）：全宽无遮挡，居中一字排开 [❤️❤️] [🐾 剩余: X] [⏱ 00:00] [? 规则]。
+ * ============================================================================ */
+
+:root {
+  /* 微信端展开态「更多游戏 + 胶囊」安全避让宽度；H5端可设为 16px */
+  --wx-capsule-expanded-safe-right: 204px;
+}
+
+/* 对局顶栏整体容器 */
+.game-hud-header {
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: max(env(safe-area-inset-top, 12px), 12px);
+  padding-bottom: 4px;
+}
+
+/* 第一行：仅占左半区，彻底避开右上角「更多游戏 + 微信胶囊」 */
+.game-hud-row1 {
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  padding-left: 12px;
+  padding-right: var(--wx-capsule-expanded-safe-right);
+  min-height: 36px;
+}
+
+/* 圆形返回 / 设置按钮（紧挨在左上角，与首页齿轮位置保持一致肌肉记忆） */
+.game-hud-icon-btn {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 2px 8px rgba(40, 58, 74, 0.10);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border: none;
+  cursor: pointer;
+}
+
+/* 第 X 关 紧凑胶囊（放第一行第三位，永不越过屏幕中线） */
+.game-hud-level-pill {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 2px 8px rgba(40, 58, 74, 0.10);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 700;
+  color: #364152;
+  white-space: nowrap;
+  flex-shrink: 1;
+  max-width: 112px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 第二行：位于系统胶囊正下方，全宽可用，居中排布 4 颗紧凑状态胶囊 */
+.game-hud-row2 {
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: nowrap;
+  gap: 6px;
+  padding: 0 10px;
+}
+
+.game-hud-stat-pill {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 2px 6px rgba(40, 58, 74, 0.08);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #4a5568;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.game-hud-lives-pill {
+  padding: 0 9px;
+  gap: 3px;
+}
+
+.game-hud-rules-pill {
+  color: #3b82f6;
+  border: none;
+  cursor: pointer;
+}
+
+/* 超窄屏（<= 360px）微缩间距保证 4 颗胶囊单行不换行 */
+@media (max-width: 365px) {
+  .game-hud-row2 {
+    gap: 4px;
+    padding: 0 6px;
+  }
+  .game-hud-stat-pill {
+    padding: 0 8px;
+    font-size: 12px;
+  }
+}
+
+/* 新手引导 Level 0 顶栏：进度「1/7」与「跳过」全部靠左放，彻底避开右上角胶囊 */
+.tutorial-top-bar {
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  padding-left: 14px;
+  padding-right: var(--wx-capsule-expanded-safe-right);
+}
