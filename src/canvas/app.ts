@@ -898,29 +898,57 @@ export class MaomaoCanvasApp {
     ctx.fillStyle = bgColor
     ctx.fillRect(0, 0, W, H)
 
-    // Launch Splash Screen (1.6s): 3D Logo + Progress Bar + 13px #4B5563 32-char Health Game Advice (no self-drawn 8+)
+    // Launch Splash Screen (1.6s): 3D Logo (top ~21%) + warm orange-gold 16px bar (bottom ~27%) + "健康游戏忠告"
     if (this.now < this.splashUntil) {
-      const prog = Math.min(1, Math.max(0.1, 1 - (this.splashUntil - this.now) / 1600))
+      const prog = Math.min(1, Math.max(0.12, 1 - (this.splashUntil - this.now) / 1600))
       const logoImg = this.assets.getUiImage('logo_maomao')
       if (logoImg && logoImg.naturalWidth > 0) {
         const lw = Math.min(W * 0.68, 250)
         const lh = lw * (logoImg.naturalHeight / logoImg.naturalWidth)
-        ctx.drawImage(logoImg, (W - lw) / 2, H * 0.28, lw, lh)
+        ctx.drawImage(logoImg, (W - lw) / 2, H * 0.21, lw, lh)
       }
-      const pw = Math.min(W - 88, 240)
+
+      // Progress bar at ~73% height (bottom ~27%) with "加载中……" label above
+      const pw = Math.min(W - 84, 248)
+      const ph = 16
       const px = (W - pw) / 2
-      const py = H * 0.58
-      this.roundRect(px, py, pw, 12, 6)
-      ctx.fillStyle = '#D9EDE0'
-      ctx.fill()
-      this.roundRect(px, py, Math.max(12, pw * prog), 12, 6)
-      ctx.fillStyle = '#52D938'
-      ctx.fill()
-      ctx.fillStyle = '#4B5563'
-      ctx.font = this.fBody(13, 600)
+      const py = H * 0.73
+      ctx.fillStyle = '#795548'
+      ctx.font = this.fBody(14, 700)
       ctx.textAlign = 'center'
-      ctx.fillText(HEALTH_GAME_ADVICE_LINES[0], W / 2, H - 52)
-      ctx.fillText(HEALTH_GAME_ADVICE_LINES[1], W / 2, H - 30)
+      ctx.textBaseline = 'middle'
+      ctx.fillText('加载中……', W / 2, py - 18)
+
+      // Track
+      this.roundRect(px, py, pw, ph, 8)
+      ctx.fillStyle = '#FFF3E0'
+      ctx.fill()
+      // Warm orange-gold 3D fill
+      const fillW = Math.max(16, pw * prog)
+      this.roundRect(px, py, fillW, ph, 8)
+      const gBar = ctx.createLinearGradient(0, py, 0, py + ph)
+      gBar.addColorStop(0, '#FFB74D')
+      gBar.addColorStop(0.55, '#FF8A2B')
+      gBar.addColorStop(1, '#F56B1D')
+      ctx.fillStyle = gBar
+      ctx.fill()
+      // Top glossy highlight inside fill
+      this.roundRect(px + 4, py + 2.5, Math.max(8, fillW - 8), 4.5, 2.5)
+      ctx.fillStyle = 'rgba(255,255,255,0.45)'
+      ctx.fill()
+      // Soft dark-brown outline
+      this.roundRect(px, py, pw, ph, 8)
+      ctx.strokeStyle = '#8D5524'
+      ctx.lineWidth = 2
+      ctx.stroke()
+
+      // Bottom "健康游戏忠告" bold title (14px) + 2 lines of 32-char advice (12.5px, bottom 28px safe margin)
+      ctx.fillStyle = '#6B7280'
+      ctx.font = this.fBody(14, 800)
+      ctx.fillText('健康游戏忠告', W / 2, H - 76)
+      ctx.font = this.fBody(12.5, 600)
+      ctx.fillText(HEALTH_GAME_ADVICE_LINES[0], W / 2, H - 50)
+      ctx.fillText(HEALTH_GAME_ADVICE_LINES[1], W / 2, H - 29)
       return
     }
 
