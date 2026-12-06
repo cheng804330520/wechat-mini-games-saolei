@@ -1,0 +1,99 @@
+/* ============================================================================
+ * 猫猫藏哪啦 v1.0.1 细节打磨：
+ * 1. 萌宠图鉴分类标签栏：去掉左右 < > 箭头，改为丝滑横向自由滑动 + 边缘柔化渐隐提示
+ * 2. 萌宠图鉴弹窗：收紧卡片分页与底部「百变混搭」之间的多余大块空白
+ * 3. 对局开局黄色小技巧提示条：下移至第二行 4 颗状态胶囊正下方，彻底避免短暂遮挡
+ * ============================================================================ */
+
+/* 1. 图鉴分类横向滑动外层容器（带左右柔和渐隐遮罩提示可滑） */
+.pet-dex-tabs-wrapper {
+  position: relative;
+  width: 100%;
+  margin: 8px 0 10px;
+}
+
+.pet-dex-tabs-scroller {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x;
+  scroll-behavior: smooth;
+  scrollbar-width: none; /* Firefox */
+  padding: 2px 16px 2px 2px; /* 右侧多留 16px 让末尾标签自然露出可滑感 */
+  cursor: grab;
+  user-select: none;
+}
+
+.pet-dex-tabs-scroller::-webkit-scrollbar {
+  display: none; /* Chrome / Safari / WebView */
+}
+
+/* 彻底隐藏旧版左右箭头按钮 */
+.pet-dex-tab-arrow-left,
+.pet-dex-tab-arrow-right {
+  display: none !important;
+}
+
+.pet-dex-tab-pill {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  background: #f1f4f8;
+  color: #4a5568;
+  border: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pet-dex-tab-pill.is-active {
+  background: linear-gradient(180deg, #56e335 0%, #3ec722 100%);
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(62, 199, 34, 0.25);
+}
+
+/* 右侧边缘 24px 轻白色渐隐，直观暗示右侧还有更多分类可左滑 */
+.pet-dex-tabs-wrapper::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 26px;
+  height: 100%;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.96) 100%);
+}
+
+/* 2. 收紧萌宠图鉴弹窗高度与中底部留白 */
+.pet-dex-modal {
+  height: auto !important;
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.pet-dex-grid-section {
+  flex: 0 0 auto; /* 不再强制撑大占满剩余高度 */
+  margin-bottom: 12px;
+}
+
+.pet-dex-pagination {
+  margin-top: 10px;
+  margin-bottom: 12px; /* 与下方「百变混搭」保持紧凑 12px 间距，消除百像素大白空 */
+}
+
+/* 3. 对局开局黄色小技巧提示条下移，彻底避开第二行 4 颗状态胶囊 */
+.game-opening-tip-toast {
+  /* 避开 Row 1 (34px) + gap (8px) + Row 2 (30px) + 顶部安全区，下移至规则栏上方 */
+  top: calc(max(env(safe-area-inset-top, 12px), 12px) + 84px) !important;
+  z-index: 40;
+}

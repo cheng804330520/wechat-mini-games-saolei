@@ -37,6 +37,7 @@ import {
 import { evalJellyScale } from '@/core/jellyTilesAndBounce'
 import { getDailyLevel, getLevelById, getMainLevelSync, TOTAL_LEVELS } from '@/core/levelLoader'
 import { getRarityRevealFX } from '@/core/rarityFeedback'
+import { CanvasSwipeTabController, type TabRect } from '@/core/petDexSwipeTabs'
 import { CHECKIN_7DAY_REWARDS, DAILY_FIRST_WIN_COINS, getNextCheckinDay } from '@/core/retentionRewards'
 import {
   computeUPathAroundPet,
@@ -189,7 +190,10 @@ export class MaomaoCanvasApp {
   private step7SwipedCount = 0
   private gentleTipText = ''
   private gentleTipUntil = 0
-  private skinTabScroll = 0
+  private skinTabCtrl = new CanvasSwipeTabController()
+  private skinTabArea = { x: 0, y: 0, w: 0, h: 0 }
+  private skinTabRects: TabRect[] = []
+  private isDraggingSkinTabs = false
   private splashUntil = Date.now() + 1600
 
   private hitRects: HitRect[] = []
@@ -376,6 +380,19 @@ export class MaomaoCanvasApp {
       healingAudio.playBgm(this.scene === 'home' ? 'home' : 'play')
     }
 
+    // Intercept horizontal swipe on Skin Shop category tab bar
+    if (
+      this.modal === 'skins' &&
+      pt.x >= this.skinTabArea.x &&
+      pt.x <= this.skinTabArea.x + this.skinTabArea.w &&
+      pt.y >= this.skinTabArea.y &&
+      pt.y <= this.skinTabArea.y + this.skinTabArea.h
+    ) {
+      this.isDraggingSkinTabs = true
+      this.skinTabCtrl.onTouchStart(pt.x)
+      return
+    }
+
     // Check top-most UI hit rects first
     for (let i = this.hitRects.length - 1; i >= 0; i--) {
       const h = this.hitRects[i]
@@ -413,6 +430,10 @@ export class MaomaoCanvasApp {
   }
 
   private handleMove(pt: PointerEventData) {
+    if (this.isDraggingSkinTabs) {
+      this.skinTabCtrl.onTouchMove(pt.x)
+      return
+    }
     if (!this.isDragging || !this.engine) return
     const cell = this.pointToCell(pt)
     if (!cell) return
@@ -446,7 +467,26 @@ export class MaomaoCanvasApp {
   }
 
   private handleUp(pt: PointerEventData) {
-    void pt
+    if (this.isDraggingSkinTabs) {
+      this.isDraggingSkinTabs = false
+      const wasClick = this.skinTabCtrl.onTouchEnd()
+      if (wasClick) {
+        const contentX = pt.x - this.skinTabArea.x + this.skinTabCtrl.scrollX
+        const hit = this.skinTabRects.find((t) => contentX >= t.x && contentX <= t.x + t.width)
+        if (hit) {
+          this.activeSkinTab = hit.id as 'all' | SkinSeriesId
+          this.skinPage = 0
+          this.skinTabCtrl.scrollTabToCenter(hit)
+          const firstList = hit.id === 'all' ? SKINS_48 : SKINS_48.filter((s) => s.series === hit.id)
+          if (firstList.length > 0 && !firstList.some((s) => s.id === this.selectedShopPetId)) {
+            this.selectedShopPetId = firstList[0].id
+          }
+          this.vibrate('light')
+          healingAudio.playSfx('click')
+        }
+      }
+      return
+    }
     if (!this.isDragging) return
     this.isDragging = false
     if (this.dragMoved) {
@@ -709,6 +749,9 @@ export class MaomaoCanvasApp {
       this.buddySprite.update(dt)
       if (this.modal === 'skins' || this.modal === 'buyConfirm' || this.modal === 'win') {
         this.shopPreviewSprite.update(dt)
+      }
+      if (this.modal === 'skins') {
+        this.skinTabCtrl.update()
       }
       this.cellSprites.forEach((sp) => sp.update(dt))
       // Subtle idle glance for already-found pets every 2.5s ~ 4.5s
@@ -1065,7 +1108,7 @@ export class MaomaoCanvasApp {
       ctx.globalAlpha = alpha
       const bW = Math.min(W - 28, 340)
       const bX = (W - bW) / 2
-      const bY = Math.max(74, this.p.safeTop + 56)
+      const bY = Math.max(108, this.p.safeTop + 80)
       this.drawPillText(bX, bY, bW, 38, this.gentleTipText, 'rgba(255, 251, 235, 0.96)', '#B45309', 14)
       ctx.restore()
     }
@@ -2042,7 +2085,9 @@ export class MaomaoCanvasApp {
     const cw = Math.min(W - 20, 392)
     const ch =
       this.modal === 'skins'
-        ? Math.min(H - 28, 636)
+        ? this.activeSkinTab === 'all'
+          ? Math.min(H - 28, 566)
+          : Math.min(H - 28, 522)
         : this.modal === 'settings'
           ? 368
           : this.modal === 'pause'
@@ -2101,57 +2146,48 @@ export class MaomaoCanvasApp {
       ctx.fillStyle = '#52D938'
       ctx.fill()
 
-      // 2. Single-row horizontally scrollable capsule tabs (.skin-series-tabs-single-row)
+      // 2. Single-row free-swipe capsule tabs (NO < > arrows; 24px right white fade cue)
       const tabs: { id: 'all' | SkinSeriesId; label: string }[] = [
         { id: 'all', label: '全部' },
         ...SKIN_SERIES_8.map((s) => ({ id: s.id, label: s.shortTab }))
       ]
-      const tabY = cy + 50
-      const tabH = 28
-      const tabW = 62
-      const tabGap = 6
-      const visibleW = cw - 52
-      const totalTabW = tabs.length * (tabW + tabGap) - tabGap
-      const maxScroll = Math.max(0, totalTabW - visibleW)
-      this.skinTabScroll = Math.max(0, Math.min(maxScroll, this.skinTabScroll))
-
-      // Left / Right scroll chevrons + clipped single row
-      this.drawPillText(cx + 8, tabY, 18, tabH, '‹', '#F1F5F9', this.skinTabScroll > 0 ? '#4E342E' : '#CBD5E1', 15)
-      this.addHit('tab_scroll_l', cx + 6, tabY, 22, tabH, () => {
-        this.skinTabScroll = Math.max(0, this.skinTabScroll - 136)
-      })
-      this.drawPillText(cx + cw - 26, tabY, 18, tabH, '›', '#F1F5F9', this.skinTabScroll < maxScroll ? '#4E342E' : '#CBD5E1', 15)
-      this.addHit('tab_scroll_r', cx + cw - 28, tabY, 22, tabH, () => {
-        this.skinTabScroll = Math.min(maxScroll, this.skinTabScroll + 136)
-      })
+      const tabY = cy + 48
+      const tabH = 30
+      const tabW = 64
+      const tabGap = 7
+      const areaX = cx + 14
+      const areaW = cw - 28
+      this.skinTabArea = { x: areaX, y: tabY - 2, w: areaW, h: tabH + 4 }
+      this.skinTabRects = tabs.map((t, idx) => ({
+        id: t.id,
+        label: t.label,
+        x: idx * (tabW + tabGap),
+        width: tabW
+      }))
+      const totalTabW = tabs.length * (tabW + tabGap) - tabGap + 18
+      this.skinTabCtrl.setBounds(areaW, totalTabW)
 
       ctx.save()
       ctx.beginPath()
-      ctx.rect(cx + 28, tabY - 2, visibleW, tabH + 4)
+      ctx.rect(areaX, tabY - 2, areaW, tabH + 4)
       ctx.clip()
-      tabs.forEach((tab, idx) => {
-        const tx = cx + 28 + idx * (tabW + tabGap) - this.skinTabScroll
-        if (tx + tabW < cx + 28 || tx > cx + 28 + visibleW) return
-        const active = this.activeSkinTab === tab.id
-        this.drawPillText(tx, tabY, tabW, tabH, tab.label, active ? '#52D938' : '#F1F5F9', active ? '#FFFFFF' : '#4E342E', 13.5)
-        const hitX = Math.max(cx + 28, tx)
-        const hitW = Math.min(cx + 28 + visibleW, tx + tabW) - hitX
-        if (hitW > 8) {
-          this.addHit(`tab_${tab.id}`, hitX, tabY, hitW, tabH, () => {
-            this.activeSkinTab = tab.id
-            this.skinPage = 0
-            const firstList = tab.id === 'all' ? SKINS_48 : SKINS_48.filter((s) => s.series === tab.id)
-            if (firstList.length > 0 && !firstList.some((s) => s.id === this.selectedShopPetId)) {
-              this.selectedShopPetId = firstList[0].id
-            }
-            healingAudio.playSfx('click')
-          })
-        }
+      this.skinTabRects.forEach((tr) => {
+        const tx = areaX + tr.x - this.skinTabCtrl.scrollX
+        if (tx + tr.width < areaX || tx > areaX + areaW) return
+        const active = this.activeSkinTab === tr.id
+        this.drawPillText(tx, tabY, tr.width, tabH, tr.label, active ? '#52D938' : '#F1F5F9', active ? '#FFFFFF' : '#4E342E', 13.5)
       })
+      // 24px right-edge transparent -> white fade cue when more tabs exist to the right
+      const fadeX = areaX + areaW - 24
+      const gFade = ctx.createLinearGradient(fadeX, tabY, areaX + areaW, tabY)
+      gFade.addColorStop(0, 'rgba(255,255,255,0)')
+      gFade.addColorStop(1, 'rgba(255,255,255,0.96)')
+      ctx.fillStyle = gFade
+      ctx.fillRect(fadeX, tabY - 2, 24, tabH + 4)
       ctx.restore()
 
       // 3. Series Full-Collection Reward Banner
-      let nextY = tabY + 34
+      let nextY = tabY + 36
       if (this.activeSkinTab !== 'all') {
         const sp = getSeriesProgress(this.activeSkinTab, this.player.data.ownedPets, this.player.data.claimedSeriesRewards)
         this.roundRect(cx + 16, nextY, cw - 32, 34, 10)
@@ -2315,8 +2351,8 @@ export class MaomaoCanvasApp {
         })
       }
 
-      // 6. Bottom: Highlighted >= 48px "百变混搭" card switch + 6 Bg Theme dots
-      const footY = cy + ch - 92
+      // 6. Bottom: Tight 12px gap below pager/grid (eliminating huge whitespace!)
+      const footY = pagerY + (totalPages > 1 ? 34 : 8)
       const canMix = this.player.data.ownedPets.length >= 2
       const mixOn = canMix && this.player.data.mixPets
       const mixH = 48
