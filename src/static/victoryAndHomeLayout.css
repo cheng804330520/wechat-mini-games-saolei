@@ -1,0 +1,123 @@
+/**
+ * 《猫猫藏哪啦》胜利弹窗按钮重排 + 首页重心微调（零发挥精确样式）
+ */
+
+/* ==================== 1. 胜利结算弹窗重排 ==================== */
+.victory-modal-card {
+  position: relative;
+  overflow: hidden;
+}
+
+/* 右侧贴边竖向「分享好友」挂件（对应红框位置） */
+.victory-share-tab {
+  position: absolute;
+  right: 0;
+  top: 106px;
+  width: 56px;
+  padding: 10px 6px;
+  border-radius: 16px 0 0 16px;
+  background: linear-gradient(180deg, #E8F6FF 0%, #D2ECFF 100%);
+  border: 2px solid #9BD4FF;
+  border-right: none;
+  box-shadow: -3px 4px 12px rgba(41, 148, 242, 0.18);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  z-index: 15;
+}
+.victory-share-tab .share-ico {
+  font-size: 20px;
+  line-height: 1;
+}
+.victory-share-tab .share-txt {
+  font-family: 'PingFang SC', 'YouYuan', 'Microsoft YaHei', sans-serif;
+  font-size: 12px;
+  font-weight: 800;
+  color: #1565C0;
+  line-height: 1.2;
+  text-align: center;
+}
+
+/* 第一排：左「回主页」 + 右「下一关」 */
+.victory-row-secondary {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  width: 100%;
+  margin-top: 12px;
+}
+.victory-btn-home {
+  height: 46px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 100%);
+  border: 2px solid #D8E2EC;
+  box-shadow: 0 4px 0 #CBD5E1;
+  color: #5D4037;
+  font-size: 16px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.victory-btn-next {
+  height: 46px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #5AD87E 0%, #34BE5D 100%);
+  border: 2px solid #E9FFF0;
+  box-shadow: 0 4px 0 #219444;
+  color: #FFFFFF;
+  font-size: 16px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+/* 最底部：通栏超大「10 倍奖励 🎬」核心主按钮 */
+.victory-btn-10x-hero {
+  width: 100%;
+  height: 56px;
+  margin-top: 12px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #FFB74D 0%, #FF8A2B 52%, #F56B1D 100%);
+  border: 3px solid #FFF8E7;
+  box-shadow: 0 6px 0 #C84B0E, 0 12px 24px rgba(245, 107, 29, 0.36);
+  color: #FFFFFF;
+  font-size: 19px;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+  text-shadow: 0 2px 0 rgba(160, 52, 6, 0.42);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  animation: heroBtnPulse 2.2s ease-in-out infinite;
+}
+@keyframes heroBtnPulse {
+  0%, 100% { transform: scale(1); }
+  50%      { transform: scale(1.022); }
+}
+
+/* ==================== 2. 首页重心微调（5按钮上移 + 中间主视觉紧凑下移且零遮挡） ==================== */
+.home-side-column-left,
+.home-side-column-right {
+  top: 80px !important; /* 紧贴顶部状态栏下方安全位置 */
+  gap: 10px !important;
+}
+
+.home-center-bundle {
+  margin-top: 118px !important; /* Logo + 猫头 + 主按钮三者作为一个整体紧凑下移 */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.home-center-bundle .home-logo-img {
+  width: min(56%, 208px) !important; /* 稳稳落在左右两列按钮空档内，绝不压字 */
+  margin: 0 auto 10px !important;
+}
+
+.home-center-bundle .home-center-pet {
+  width: 168px !important;
+  height: 168px !important;
+  margin: 0 auto 22px !important;
+}

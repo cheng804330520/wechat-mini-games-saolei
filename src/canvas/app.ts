@@ -1141,7 +1141,7 @@ export class MaomaoCanvasApp {
       this.addHit(`side_${iconKey}`, x, y, w, h + 4, onTap)
     }
 
-    const sideY = Math.max(158, top + 144)
+    const sideY = Math.max(80, top + 66)
     const unlockable = this.player.getUnlockableSkinCount()
     const desktopStatus = getDesktopEntryStatus()
     drawCloudCapsule(
@@ -1160,7 +1160,7 @@ export class MaomaoCanvasApp {
     )
     drawCloudCapsule(
       12,
-      sideY + 82,
+      sideY + 80,
       'icon_gift',
       '添加桌面',
       () => {
@@ -1176,24 +1176,27 @@ export class MaomaoCanvasApp {
       () => { this.modal = 'checkin' },
       this.player.canCheckin() ? '!' : undefined
     )
-    drawCloudCapsule(W - 82, sideY + 82, 'icon_daily', '每日挑战', () => {
+    drawCloudCapsule(W - 82, sideY + 80, 'icon_daily', '每日挑战', () => {
       this.modal = 'dailyIntro'
     })
-    drawCloudCapsule(W - 82, sideY + 164, 'icon_tutorial', '玩法教学', () => {
+    drawCloudCapsule(W - 82, sideY + 160, 'icon_tutorial', '玩法教学', () => {
       this.startOnboardingBoard(true)
     })
 
-    // Center streak badge + 3D Art Logo (min(64%, 236px), zero overlap with side capsules!)
+    // Center streak badge + compact .home-center-bundle (Logo min(56%, 208px) + 168px pet + candy CTA)
     this.drawPillText(W / 2 - 96, top + 44, 192, 26, `连胜 ${this.player.data.winStreak % 3}/3 送体力 +2`, 'rgba(255,255,255,0.92)', '#C24D00', 13.5)
 
+    const bundleTop = Math.max(150, top + 126)
     const logoImg = this.assets.getUiImage('logo_maomao')
-    const logoCenterY = top + 104
+    let logoBottomY = bundleTop + 82
     if (logoImg && logoImg.naturalWidth > 0) {
       const floatT = (Math.sin(this.now / 510) + 1) / 2
       const floatY = -4 * floatT
       const floatScale = 1 + 0.015 * floatT
-      const logoW = Math.min(W * 0.64, 236)
+      const logoW = Math.min(W * 0.56, 208)
       const logoH = logoW * (logoImg.naturalHeight / logoImg.naturalWidth)
+      const logoCenterY = bundleTop + logoH / 2
+      logoBottomY = bundleTop + logoH
       ctx.save()
       ctx.translate(W / 2, logoCenterY + floatY)
       ctx.scale(floatScale, floatScale)
@@ -1209,24 +1212,24 @@ export class MaomaoCanvasApp {
       ctx.textBaseline = 'middle'
       ctx.lineWidth = 7
       ctx.strokeStyle = '#FFFFFF'
-      ctx.strokeText('猫猫藏哪啦', W / 2, logoCenterY)
+      ctx.strokeText('猫猫藏哪啦', W / 2, bundleTop + 36)
       ctx.fillStyle = '#FF7A1A'
-      ctx.fillText('猫猫藏哪啦', W / 2, logoCenterY)
+      ctx.fillText('猫猫藏哪啦', W / 2, bundleTop + 36)
       ctx.restore()
     }
 
-    // Center stage shifted down to fill lower half: 178px hero pet + candy CTA (hide 300-level progress pill)
-    const cy = Math.max(sideY + 132, H * 0.53)
-    const grad = ctx.createRadialGradient(W / 2, cy, 10, W / 2, cy, 106)
+    // Center 168px hero pet + candy CTA tightly below logo
+    const cy = logoBottomY + 94
+    const grad = ctx.createRadialGradient(W / 2, cy, 10, W / 2, cy, 102)
     grad.addColorStop(0, 'rgba(255,255,255,0.92)')
     grad.addColorStop(1, 'rgba(255,255,255,0)')
     ctx.fillStyle = grad
     ctx.beginPath()
-    ctx.arc(W / 2, cy, 106, 0, Math.PI * 2)
+    ctx.arc(W / 2, cy, 102, 0, Math.PI * 2)
     ctx.fill()
 
-    this.drawPet(this.player.data.equippedPet, W / 2, cy, 178, this.now < this.heroActUntil, true, 0, 0, this.heroSprite)
-    this.addHit('hero_pet', W / 2 - 82, cy - 82, 164, 164, () => {
+    this.drawPet(this.player.data.equippedPet, W / 2, cy, 168, this.now < this.heroActUntil, true, 0, 0, this.heroSprite)
+    this.addHit('hero_pet', W / 2 - 80, cy - 80, 160, 160, () => {
       this.heroActUntil = this.now + 1670
       this.heroSprite.playOnce()
       this.vibrate('light')
@@ -1238,7 +1241,7 @@ export class MaomaoCanvasApp {
     const btnW = 248
     const btnH = 58
     const bx = (W - btnW) / 2
-    const by = cy + 116
+    const by = cy + 106
     this.roundRect(bx, by + 6, btnW, btnH, 29)
     ctx.fillStyle = '#C84B0E'
     ctx.fill()
@@ -1949,7 +1952,7 @@ export class MaomaoCanvasApp {
           : this.modal === 'checkin'
             ? 430
         : this.modal === 'win'
-          ? 472
+          ? 488
           : this.modal === 'desktopReward' || this.modal === 'guide'
             ? 404
             : 330
@@ -2505,10 +2508,38 @@ export class MaomaoCanvasApp {
         btnY += 42
       }
 
-      // 5. Secondary row: "📤 分享好友" + "🏠 回主页"
-      const halfW = (cw - 50) / 2
-      this.drawPillText(cx + 20, btnY, halfW, 42, '📤 分享好友', '#E0F2FE', '#0284C7', 15)
-      this.addHit('win_share', cx + 20, btnY, halfW, 42, () => {
+      // 4b. Right-edge vertical "分享好友" tab (.victory-share-tab)
+      const shW = 54
+      const shH = 68
+      const shX = cx + cw - shW
+      const shY = cy + 96
+      ctx.save()
+      ctx.beginPath()
+      ctx.moveTo(shX + 16, shY)
+      ctx.lineTo(shX + shW, shY)
+      ctx.lineTo(shX + shW, shY + shH)
+      ctx.lineTo(shX + 16, shY + shH)
+      ctx.quadraticCurveTo(shX, shY + shH, shX, shY + shH - 16)
+      ctx.lineTo(shX, shY + 16)
+      ctx.quadraticCurveTo(shX, shY, shX + 16, shY)
+      ctx.closePath()
+      const gSh = ctx.createLinearGradient(shX, shY, shX, shY + shH)
+      gSh.addColorStop(0, '#E8F6FF')
+      gSh.addColorStop(1, '#D2ECFF')
+      ctx.fillStyle = gSh
+      ctx.fill()
+      ctx.strokeStyle = '#9BD4FF'
+      ctx.lineWidth = 2
+      ctx.stroke()
+      ctx.textAlign = 'center'
+      ctx.font = '700 18px sans-serif'
+      ctx.fillText('📤', shX + shW / 2 + 1, shY + 20)
+      ctx.font = this.fBody(12, 800)
+      ctx.fillStyle = '#1565C0'
+      ctx.fillText('分享', shX + shW / 2 + 1, shY + 41)
+      ctx.fillText('好友', shX + shW / 2 + 1, shY + 56)
+      ctx.restore()
+      this.addHit('win_share', shX, shY, shW, shH, () => {
         const shareText = `我在《猫猫藏哪啦》已连胜 ${curStreak} 关，通关第 ${this.level?.id} 关啦！快来挑战~`
         const wxAny = (globalThis as any).wx
         if (this.p.isWechat && wxAny && typeof wxAny.shareAppMessage === 'function') {
@@ -2522,32 +2553,91 @@ export class MaomaoCanvasApp {
           this.showToast('战绩文案已复制，快去分享给好友吧！', '', 2800)
         }
       })
-      this.drawPillText(cx + 30 + halfW, btnY, halfW, 42, '🏠 回主页', '#F1F5F9', '#4E342E', 15)
-      this.addHit('win_home', cx + 30 + halfW, btnY, halfW, 42, () => {
+
+      // 5. Row 1 (.victory-row-secondary): Left "🏠 回主页" + Right "下一关"
+      const halfW = (cw - 50) / 2
+      // Left: .victory-btn-home
+      this.roundRect(cx + 20, btnY + 4, halfW, 46, 23)
+      ctx.fillStyle = '#CBD5E1'
+      ctx.fill()
+      this.roundRect(cx + 20, btnY, halfW, 46, 23)
+      ctx.fillStyle = '#F8FAFC'
+      ctx.fill()
+      ctx.strokeStyle = '#D8E2EC'
+      ctx.lineWidth = 2
+      ctx.stroke()
+      ctx.fillStyle = '#5D4037'
+      ctx.font = this.fBody(16, 800)
+      ctx.textAlign = 'center'
+      ctx.fillText('🏠 回主页', cx + 20 + halfW / 2, btnY + 23)
+      this.addHit('win_home', cx + 20, btnY, halfW, 50, () => {
         this.scene = 'home'
         this.modal = ''
         healingAudio.playBgm('home')
       })
 
-      // 6. Bottom primary row: side-by-side 【下一关】 + 【10倍奖励 🎬】
-      const priY = btnY + 52
-      this.drawPillText(cx + 20, priY, halfW, 48, this.isDaily ? '再来一局' : '下一关', '#52D938', '#FFFFFF', 18)
-      this.addHit('win_next', cx + 20, priY, halfW, 48, () => {
-        this.spawnFlyCoins(W / 2, priY + 18, 6)
+      // Right: .victory-btn-next
+      const nextX = cx + 30 + halfW
+      this.roundRect(nextX, btnY + 4, halfW, 46, 23)
+      ctx.fillStyle = '#219444'
+      ctx.fill()
+      this.roundRect(nextX, btnY, halfW, 46, 23)
+      const gNext = ctx.createLinearGradient(0, btnY, 0, btnY + 46)
+      gNext.addColorStop(0, '#5AD87E')
+      gNext.addColorStop(1, '#34BE5D')
+      ctx.fillStyle = gNext
+      ctx.fill()
+      ctx.strokeStyle = '#E9FFF0'
+      ctx.lineWidth = 2
+      ctx.stroke()
+      ctx.fillStyle = '#FFFFFF'
+      ctx.font = this.fBody(16, 800)
+      ctx.fillText(this.isDaily ? '再来一局' : '下一关', nextX + halfW / 2, btnY + 23)
+      this.addHit('win_next', nextX, btnY, halfW, 50, () => {
+        this.spawnFlyCoins(W / 2, btnY + 18, 6)
         if (this.isDaily) {
           this.startLevel(1, true, true)
         } else {
           this.startLevel(this.player.data.currentLevel, false)
         }
       })
-      const adBtnLabel = this.claimed10x ? '已领 10 倍' : '10倍奖励 🎬'
-      this.drawPillText(cx + 30 + halfW, priY, halfW, 48, adBtnLabel, this.claimed10x ? '#CBD5E1' : '#FF7A1A', '#FFFFFF', 18)
-      this.addHit('win_10x', cx + 30 + halfW, priY, halfW, 48, () => {
+
+      // 6. Bottom full-width Hero Button: "🎬 10 倍奖励" (.victory-btn-10x-hero, 56px tall, pulse anim)
+      const heroY = btnY + 58
+      const heroW = cw - 40
+      const heroH = 56
+      const heroPulse = this.claimed10x ? 1 : 1 + 0.018 * ((Math.sin(this.now / 350) + 1) / 2)
+      ctx.save()
+      ctx.translate(W / 2, heroY + heroH / 2)
+      ctx.scale(heroPulse, heroPulse)
+      this.roundRect(-heroW / 2, -heroH / 2 + 6, heroW, heroH, 28)
+      ctx.fillStyle = this.claimed10x ? '#94A3B8' : '#C84B0E'
+      ctx.fill()
+      this.roundRect(-heroW / 2, -heroH / 2, heroW, heroH, 28)
+      if (this.claimed10x) {
+        ctx.fillStyle = '#CBD5E1'
+      } else {
+        const gHero = ctx.createLinearGradient(0, -heroH / 2, 0, heroH / 2)
+        gHero.addColorStop(0, '#FFB74D')
+        gHero.addColorStop(0.52, '#FF8A2B')
+        gHero.addColorStop(1, '#F56B1D')
+        ctx.fillStyle = gHero
+      }
+      ctx.fill()
+      ctx.strokeStyle = '#FFF8E7'
+      ctx.lineWidth = 3
+      ctx.stroke()
+      ctx.fillStyle = '#FFFFFF'
+      ctx.font = this.fDisp(19, 900)
+      ctx.textAlign = 'center'
+      ctx.fillText(this.claimed10x ? '已领 10 倍奖励' : '🎬 10 倍奖励  +50🪙', 0, 1)
+      ctx.restore()
+      this.addHit('win_10x', cx + 20, heroY, heroW, heroH + 6, () => {
         if (this.claimed10x) return
         this.runRewardedAd('win_10x', () => {
           this.claimed10x = true
           this.player.addCoins(45)
-          this.spawnFlyCoins(W / 2, priY + 18, 8)
+          this.spawnFlyCoins(W / 2, heroY + 18, 8)
           this.showToast('10倍奖励已到账（本关共得 50 金币）！', '', 3000)
         })
       })
