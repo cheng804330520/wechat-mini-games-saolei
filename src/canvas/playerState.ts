@@ -1,3 +1,4 @@
+import { claimTodayCheckIn, getCheckInLoopStatus } from '@/core/checkinLoopManager'
 import { ENERGY_REGEN_MS } from '@/core/config'
 import {
   applyCoinDelta,
@@ -110,6 +111,15 @@ export class PlayerState {
     merged.chestProgress = Math.max(0, Math.floor(Number(merged.chestProgress) || 0)) % 5
     this.data = merged
     this.dailyLocks = platform.storageGet<DailyLockData>(DAILY_LOCK_STORAGE_KEY, {})
+    // One-time smooth migration of legacy 7-day check-in progress into maomao_checkin_loop_v2
+    const existingLoop = platform.storageGet<any>('maomao_checkin_loop_v2', null)
+    if (!existingLoop && merged.retention && merged.retention.checkinDayCount > 0) {
+      platform.storageSet('maomao_checkin_loop_v2', {
+        cycle: 1,
+        claimedDaysInCycle: Math.min(7, merged.retention.checkinDayCount),
+        lastClaimDate: merged.retention.lastCheckinDate || ''
+      })
+    }
     this.syncEnergy()
   }
 
@@ -227,14 +237,13 @@ export class PlayerState {
   }
 
   canCheckin(): boolean {
-    return canCheckinToday(this.data.retention)
+    return getCheckInLoopStatus().canClaimToday
   }
 
   doDailyCheckin(): { claimed: boolean; label: string; overflowToast: string | null } {
-    const res = claimDailyCheckin(this.data.retention)
-    if (!res.claimed || !res.reward) return { claimed: false, label: '', overflowToast: null }
-    this.data.retention = res.nextState
-    applyCoinDelta(this.data, res.reward.coins)
+    const res = claimTodayCheckIn()
+    if (!res) return { claimed: false, label: '', overflowToast: null }
+    if (res.reward.coins > 0) applyCoinDelta(this.data, res.reward.coins)
     let overflowToast: string | null = null
     if (res.reward.hints > 0) {
       overflowToast = this.grantHints(res.reward.hints)

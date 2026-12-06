@@ -1,22 +1,24 @@
-import {
-  ADD_TO_DESKTOP_STEPS,
-  claimDesktopEntryReward,
-  DESKTOP_REWARD_COINS,
-  DESKTOP_REWARD_HINTS,
-  getDesktopEntryStatus,
-  initAddToDesktopListener
-} from '@/core/addToDesktopReward'
+import { ADD_TO_DESKTOP_STEPS } from '@/core/addToDesktopReward'
 import {
   AGE_RATING_CLAUSES,
   AGE_RATING_TITLE,
   HEALTH_GAME_ADVICE_LINES
 } from '@/core/ageRatingCompliance'
+import { CHECKIN_7DAY_REWARDS as CHECKIN_LOOP_REWARDS, getCheckInLoopStatus } from '@/core/checkinLoopManager'
 import { BG_THEMES } from '@/core/config'
 import { MAX_STAMINA } from '@/core/economyAndState'
 import { mountTransparentGameClubOver, setGameClubOverlayVisible } from '@/core/gameClubCloudOverlay'
 import { GameEngine } from '@/core/gameEngine'
 import { isRewardedAdAvailable, showRewardedVideoAd } from '@/core/wxAdComplianceWrapper'
 import { initWeChatShareMenu, shareVictoryToFriend } from '@/core/wxShareSetup'
+import {
+  checkShortcutEligibility,
+  claimShortcutReward,
+  getShortcutRewardState,
+  initShortcutRewardListener,
+  SHORTCUT_REWARD_COINS,
+  SHORTCUT_REWARD_HINTS
+} from '@/core/wxShortcutReward'
 import {
   initVibrationSetting,
   setVibrationEnabled,
@@ -216,8 +218,8 @@ export class MaomaoCanvasApp {
       level: this.player.data.currentLevel,
       streak: this.player.data.winStreak
     }))
-    initAddToDesktopListener(() => {
-      this.showToast('🎉 已从桌面/我的小程序进入，快去首页「添加桌面」领奖吧！', '', 3200)
+    initShortcutRewardListener(() => {
+      this.showToast(`🎉 已检测到添加桌面/我的小程序，快去领取 ${SHORTCUT_REWARD_COINS} 金币 + ${SHORTCUT_REWARD_HINTS} 提示！`, '', 3400)
     })
     this.bindInput()
     this.assets.preloadAll(platform).then(() => {
@@ -1261,7 +1263,7 @@ export class MaomaoCanvasApp {
 
     const sideY = Math.max(80, top + 66)
     const unlockable = this.player.getUnlockableSkinCount()
-    const desktopStatus = getDesktopEntryStatus()
+    const shortcutState = getShortcutRewardState()
     drawCloudCapsule(
       12,
       sideY,
@@ -1282,9 +1284,10 @@ export class MaomaoCanvasApp {
       'icon_gift',
       '添加桌面',
       () => {
+        checkShortcutEligibility(undefined, () => {})
         this.modal = 'desktopReward'
       },
-      desktopStatus.canClaimNow ? '!' : undefined
+      shortcutState.eligible && !shortcutState.claimed ? '!' : undefined
     )
     drawCloudCapsule(12, sideY + 160, 'icon_gameclub', '游戏圈', () => {
       this.showToast('请在微信小游戏内进入游戏圈交流~')
@@ -2491,18 +2494,19 @@ export class MaomaoCanvasApp {
       this.drawPillText(cx + 24, cy + 298, cw - 48, 42, '📖 玩法教学（重温 7 步互动教学）', '#E0F2FE', '#0284C7', 14.5)
       this.addHit('set_tutorial', cx + 24, cy + 298, cw - 48, 42, () => this.startOnboardingBoard(true))
     } else if (this.modal === 'checkin') {
+      const { state: ciState, canClaimToday, nextReward } = getCheckInLoopStatus()
       ctx.font = this.fDisp(20, 900)
       ctx.fillStyle = '#4E342E'
-      ctx.fillText('📅 连续 7 日签到福利', W / 2, cy + 34)
-      ctx.font = this.fBody(13, 600)
+      ctx.fillText('📅 7 日循环签到', W / 2, cy + 32)
+      ctx.font = this.fBody(13, 700)
       ctx.fillStyle = '#795548'
-      ctx.fillText('7天累计可领 1,050 金币 + 2 提示', W / 2, cy + 60)
+      ctx.fillText(`第 ${ciState.cycle} 轮（已签 ${ciState.claimedDaysInCycle}/7 天） · 每轮可领 1,050 金币 + 2 提示`, W / 2, cy + 58)
 
-      const canClaim = this.player.canCheckin()
-      const nextDay = getNextCheckinDay(this.player.data.retention)
-      const doneDays = this.player.data.retention.checkinDayCount
+      const canClaim = canClaimToday
+      const nextDay = nextReward ? nextReward.day : Math.min(7, ciState.claimedDaysInCycle + 1)
+      const doneDays = ciState.claimedDaysInCycle
 
-      CHECKIN_7DAY_REWARDS.forEach((item, idx) => {
+      CHECKIN_LOOP_REWARDS.forEach((item, idx) => {
         const isDay7 = item.day === 7
         const col = idx % 3
         const row = Math.floor(idx / 3)
@@ -2981,13 +2985,14 @@ export class MaomaoCanvasApp {
       ctx.fillText('我明白啦', W / 2, cy + ch - 43)
       this.addHit('guide_ok', cx + 24, cy + ch - 66, cw - 48, 51, () => { this.modal = '' })
     } else if (this.modal === 'desktopReward') {
-      const st = getDesktopEntryStatus()
+      const st = getShortcutRewardState()
+      const canClaimNow = !st.claimed && (st.eligible || !this.p.isWechat)
       ctx.font = this.fBody(20, 800)
       ctx.fillStyle = '#4E342E'
       ctx.fillText('🎁 添加桌面 / 我的小程序', W / 2, cy + 36)
       ctx.font = this.fBody(14, 700)
       ctx.fillStyle = '#E65100'
-      ctx.fillText(`完成 3 步立得：🪙 +${DESKTOP_REWARD_COINS} 金币  +  💡 ${DESKTOP_REWARD_HINTS} 提示`, W / 2, cy + 64)
+      ctx.fillText(`完成 3 步立得：🪙 +${SHORTCUT_REWARD_COINS} 金币  +  💡 ${SHORTCUT_REWARD_HINTS} 提示`, W / 2, cy + 64)
 
       ADD_TO_DESKTOP_STEPS.forEach((step, i) => {
         const ry = cy + 86 + i * 74
@@ -3010,7 +3015,7 @@ export class MaomaoCanvasApp {
       const btnY = cy + ch - 66
       if (st.claimed) {
         this.drawPillText(cx + 24, btnY, cw - 48, 46, '已领取奖励', '#CBD5E1', '#FFFFFF', 17)
-      } else if (st.canClaimNow) {
+      } else if (canClaimNow) {
         this.roundRect(cx + 24, btnY + 5, cw - 48, 46, 23)
         ctx.fillStyle = '#219444'
         ctx.fill()
@@ -3024,16 +3029,23 @@ export class MaomaoCanvasApp {
         ctx.lineWidth = 2.5
         ctx.stroke()
         ctx.fillStyle = '#FFFFFF'
-        ctx.font = this.fBody(17, 800)
-        ctx.fillText(`立即领取 +${DESKTOP_REWARD_COINS}🪙 +${DESKTOP_REWARD_HINTS}💡`, W / 2, btnY + 23)
+        ctx.font = this.fBody(16.5, 800)
+        ctx.fillText(`🎁 立即领取 ${SHORTCUT_REWARD_COINS} 金币 + ${SHORTCUT_REWARD_HINTS} 提示`, W / 2, btnY + 23)
         this.addHit('desktop_claim', cx + 24, btnY, cw - 48, 51, () => {
-          const res = claimDesktopEntryReward()
-          if (res.success) {
-            this.player.addCoins(res.coins)
-            const ov = this.player.grantHints(res.hints)
-            this.spawnFlyCoins(W / 2, btnY, 10)
+          const ok = this.p.isWechat ? claimShortcutReward() : true
+          if (!this.p.isWechat) {
+            try {
+              localStorage.setItem('maomao_shortcut_reward_claimed_v1', '1')
+            } catch {
+              // ignore
+            }
+          }
+          if (ok) {
+            this.player.addCoins(SHORTCUT_REWARD_COINS)
+            const ov = this.player.grantHints(SHORTCUT_REWARD_HINTS)
+            this.spawnFlyCoins(W / 2, btnY, 12)
             this.modal = ''
-            this.showToast(ov || `🎉 添加桌面奖励 +${res.coins}金币 +${res.hints}提示 已到账！`, '', 3400)
+            this.showToast(ov || `🎉 添加桌面奖励 +${SHORTCUT_REWARD_COINS}金币 +${SHORTCUT_REWARD_HINTS}提示 已到账！`, '', 3600)
           }
         })
       } else {
