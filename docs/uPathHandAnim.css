@@ -1,0 +1,52 @@
+/**
+ * 《猫猫藏哪啦》白色卡通手套小手 + 5 格连贯「U」型滑动动画 + 跳过按钮防胶囊遮挡
+ */
+
+/* 1. 教学顶部「跳过」按钮避开微信右上角胶囊（右留 104px） */
+.tutorial-header-bar {
+  padding-right: 108px !important;
+  justify-content: space-between;
+}
+
+/* 2. 白色卡通手套小手基础样式（取代系统 Emoji 👆） */
+.maomao-glove-hand {
+  position: absolute;
+  width: 48px;
+  height: 48px;
+  background-image: url('/assets/ui/hand_pointer.svg');
+  background-size: contain;
+  background-repeat: no-repeat;
+  pointer-events: none;
+  z-index: 480;
+  /* 指尖对准目标格中心偏右下 */
+  transform-origin: 20% 18%;
+}
+
+.maomao-glove-hand.is-double-tap {
+  animation: gloveDoubleTap 1.15s ease-in-out infinite;
+}
+
+@keyframes gloveDoubleTap {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  18%      { transform: translate(-4px, -4px) scale(0.86); }
+  36%      { transform: translate(0, 0) scale(1); }
+  54%      { transform: translate(-4px, -4px) scale(0.86); }
+  74%      { transform: translate(0, 0) scale(1); }
+}
+
+/* 3. 第 1 关 5 格连贯「U」型滑动指引（适配 4×4 棋盘，萌宠在 (0,2) 时路径为：(0,1)->(1,1)->(1,2)->(1,3)->(0,3)）
+ *    也可在 JS 中用 computeUPathAroundPet() 动态按实际格子中心点 (left%, top%) 驱动平滑过渡！
+ */
+.maomao-glove-hand.is-u-swipe-4x4 {
+  animation: gloveUSwipe4x4 2.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes gloveUSwipe4x4 {
+  0%   { left: 34%; top: 12%; opacity: 0;   transform: scale(1.05); }
+  10%  { left: 34%; top: 12%; opacity: 1;   transform: scale(0.92); } /* (0,1) 起点按下 */
+  28%  { left: 34%; top: 37%; opacity: 1;   transform: scale(0.92); } /* (1,1) 向下 */
+  50%  { left: 59%; top: 37%; opacity: 1;   transform: scale(0.92); } /* (1,2) 向右 */
+  72%  { left: 84%; top: 37%; opacity: 1;   transform: scale(0.92); } /* (1,3) 继续向右 */
+  90%  { left: 84%; top: 12%; opacity: 1;   transform: scale(0.92); } /* (0,3) 向上收尾完成 U 型！ */
+  100% { left: 84%; top: 12%; opacity: 0;   transform: scale(1.05); }
+}

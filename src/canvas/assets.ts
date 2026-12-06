@@ -39,6 +39,14 @@ export class AssetStore {
           .catch(() => {})
       )
     }
+    tasks.push(
+      platform
+        .createImage('assets/ui/hand_pointer.svg')
+        .then((img) => {
+          this.uiImages.set('hand_pointer', img)
+        })
+        .catch(() => {})
+    )
 
     // Preload 10 normal + 10 colorblind 3D jelly tile PNGs
     for (const tile of JELLY_TILES_10) {

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <filter id="ds" x="-15%" y="-10%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="4" stdDeviation="3.5" flood-color="#1E293B" flood-opacity="0.28"/>
+    </filter>
+  </defs>
+  <g filter="url(#ds)">
+    <!-- Cartoon white glove pointing top-left matching reference image_b29d77.png -->
+    <path d="M24 22 C19 26 20 34 26 40 L48 60 L35 61 C26 62 21 69 24 76 C27 83 37 87 47 90 L60 98 C66 105 74 111 85 108 C97 104 107 92 108 77 C109 64 101 52 91 45 C86 41 80 41 76 44 C73 39 67 38 62 42 C59 38 54 37 50 40 L37 25 C32 19 27 19 24 22 Z"
+          fill="#FFFFFF" stroke="#2B3A67" stroke-width="6.5" stroke-linejoin="round" stroke-linecap="round"/>
+    <!-- Subtle inner shading -->
+    <path d="M56 54 C61 50 67 52 70 57 M68 50 C73 47 79 49 82 54 M81 53 C86 52 91 56 92 61"
+          fill="none" stroke="#CBD5E1" stroke-width="4" stroke-linecap="round"/>
+    <!-- Wrist cuff highlight -->
+    <path d="M74 103 C84 103 94 96 99 86"
+          fill="none" stroke="#E2E8F0" stroke-width="4.5" stroke-linecap="round"/>
+  </g>
+</svg>

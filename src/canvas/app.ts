@@ -30,6 +30,11 @@ import { evalJellyScale } from '@/core/jellyTilesAndBounce'
 import { getDailyLevel, getLevelById, getMainLevelSync, TOTAL_LEVELS } from '@/core/levelLoader'
 import { getRarityRevealFX } from '@/core/rarityFeedback'
 import { CHECKIN_7DAY_REWARDS, DAILY_FIRST_WIN_COINS, getNextCheckinDay } from '@/core/retentionRewards'
+import {
+  computeUPathAroundPet,
+  evaluateTutorialCellTouch,
+  shouldAutoAdvanceMarkStep
+} from '@/core/tutorialStepAdvanceFix'
 import type { LevelData } from '@/core/types'
 import {
   getSeriesProgress,
@@ -392,6 +397,18 @@ export class MaomaoCanvasApp {
     if (!cell) return
     const key = `${cell[0]},${cell[1]}`
     if (key !== this.dragLastKey) {
+      // During onboarding mark steps (3/4/7), silently ignore dimmed non-target cells without breaking drag!
+      if (this.onboardingStep !== 'DONE' && this.onboardingStep !== 'STEP6_FREE_FINISH_TWO') {
+        const cfg = TUTORIAL_STEPS[this.onboardingStep]
+        const allowed = this.onboardingStep === 'STEP7_SWIPE_CROSS_DEMO' ? this.step7Targets : cfg.allowedCells
+        const decision = evaluateTutorialCellTouch({
+          r: cell[0],
+          c: cell[1],
+          isDragMove: true,
+          allowedCells: allowed
+        })
+        if (decision === 'ignore_silent') return
+      }
       if (!this.dragMoved && this.dragStartCell) {
         this.dragMoved = true
         const [sr, sc] = this.dragStartCell
@@ -403,6 +420,7 @@ export class MaomaoCanvasApp {
       this.dragLastKey = key
       this.applyCellX(cell[0], cell[1], this.dragTargetX, !this.dragSnapTaken, true)
       this.dragSnapTaken = true
+      this.checkOnboardingMarkProgress()
     }
   }
 
@@ -459,13 +477,23 @@ export class MaomaoCanvasApp {
     if (!this.engine) return
     if (this.onboardingStep === 'STEP3_TAP_NEIGHBORS') {
       const targets = TUTORIAL_STEPS.STEP3_TAP_NEIGHBORS.allowedCells
-      if (areAllTargetsCrossed(targets, (r, c) => this.engine!.board[r][c] === 1)) {
+      if (shouldAutoAdvanceMarkStep(targets, (r, c) => this.engine!.board[r][c] === 1)) {
+        this.isDragging = false
         this.onboardingStep = 'STEP4_TAP_ROW_COL'
       }
     } else if (this.onboardingStep === 'STEP4_TAP_ROW_COL') {
       const targets = TUTORIAL_STEPS.STEP4_TAP_ROW_COL.allowedCells
-      if (areAllTargetsCrossed(targets, (r, c) => this.engine!.board[r][c] === 1)) {
+      if (shouldAutoAdvanceMarkStep(targets, (r, c) => this.engine!.board[r][c] === 1)) {
+        this.isDragging = false
         this.onboardingStep = 'STEP5_DOUBLE_TAP_LAST_RED'
+      }
+    } else if (this.onboardingStep === 'STEP7_SWIPE_CROSS_DEMO') {
+      if (shouldAutoAdvanceMarkStep(this.step7Targets, (r, c) => this.engine!.board[r][c] === 1)) {
+        this.isDragging = false
+        this.onboardingStep = 'DONE'
+        this.step7Targets = []
+        this.player.markOnboardingDone()
+        this.showToast('太棒了！教学完成，自由畅玩第 1 关吧~', '', 2600)
       }
     }
   }
@@ -548,18 +576,7 @@ export class MaomaoCanvasApp {
                 const sp = new CanvasSprite20Instance(12)
                 sp.playLoop()
                 this.cellSprites.set(`${pr},${pc}`, sp)
-                const targets: { r: number; c: number }[] = []
-                for (let dr = -1; dr <= 1; dr++) {
-                  for (let dc = -1; dc <= 1; dc++) {
-                    if (dr === 0 && dc === 0) continue
-                    const nr = pr + dr
-                    const nc = pc + dc
-                    if (nr >= 0 && nr < this.level.size && nc >= 0 && nc < this.level.size) {
-                      targets.push({ r: nr, c: nc })
-                    }
-                  }
-                }
-                this.step7Targets = targets
+                this.step7Targets = computeUPathAroundPet(pr, pc, this.level.size)
                 this.step7SwipedCount = 0
               }
               this.onboardingStep = 'STEP7_SWIPE_CROSS_DEMO'
@@ -1267,8 +1284,9 @@ export class MaomaoCanvasApp {
       }
       const stepNum = stepIdxMap[this.onboardingStep] || 1
       this.drawPillText(14, top, 134, 34, `互动教学 ${stepNum}/7`, 'rgba(255,255,255,0.96)', '#4E342E', 15.5)
-      this.drawPillText(W - 78, top, 64, 34, '跳过', 'rgba(255,255,255,0.88)', '#64748B', 14.5)
-      this.addHit('tut_skip', W - 78, top, 64, 34, () => {
+      const skipX = W - 108 - 64
+      this.drawPillText(skipX, top, 64, 34, '跳过', 'rgba(255,255,255,0.88)', '#64748B', 14.5)
+      this.addHit('tut_skip', skipX, top, 64, 34, () => {
         this.onboardingStep = 'DONE'
         this.tapAgainCell = null
         this.player.markOnboardingDone()
@@ -1828,39 +1846,67 @@ export class MaomaoCanvasApp {
       ctx.fillText(dynamicSub, W / 2, bY + 50)
     }
 
-    // 5. Hand animation (double-tap ripple in Steps 1/5; looping swipe along step7Targets in Step 7)
+    // 5. Cartoon white glove hand animation (hand_pointer.svg; NO yellow Emoji!)
+    const handImg = this.assets.getUiImage('hand_pointer')
     if (cfg.handAnim) {
       if (cfg.handAnim.type === 'double_tap' && cfg.handAnim.path.length > 0) {
         const pt = cfg.handAnim.path[0]
         const hx = bx + (pt.c + 0.5) * (cellSize + gap)
         const hy = by + (pt.r + 0.5) * (cellSize + gap)
-        const tapCycle = (this.now % 900) / 900
+        const tapCycle = (this.now % 1150) / 1150
+        const press = (tapCycle > 0.12 && tapCycle < 0.28) || (tapCycle > 0.46 && tapCycle < 0.62) ? 0.86 : 1.0
         ctx.save()
         ctx.strokeStyle = `rgba(255,255,255,${1 - tapCycle})`
         ctx.lineWidth = 3
         ctx.beginPath()
         ctx.arc(hx, hy, 10 + tapCycle * 26, 0, Math.PI * 2)
         ctx.stroke()
-        ctx.font = '28px sans-serif'
-        ctx.textAlign = 'center'
-        ctx.textBaseline = 'middle'
-        ctx.fillText('👆', hx + 8, hy + 16 - Math.sin(tapCycle * Math.PI * 2) * 5)
+        ctx.translate(hx, hy)
+        ctx.scale(press, press)
+        if (handImg) {
+          ctx.drawImage(handImg, -8, -6, 48, 48)
+        }
         ctx.restore()
-      } else if (cfg.handAnim.type === 'swipe_path' && litCells.length >= 2) {
-        const t = (this.now % 1400) / 1400
-        const p0 = litCells[0]
-        const p1 = litCells[Math.min(litCells.length - 1, 2)]
-        const x0 = bx + (p0.c + 0.5) * (cellSize + gap)
-        const y0 = by + (p0.r + 0.5) * (cellSize + gap)
-        const x1 = bx + (p1.c + 0.5) * (cellSize + gap)
-        const y1 = by + (p1.r + 0.5) * (cellSize + gap)
-        const hx = x0 + (x1 - x0) * t
-        const hy = y0 + (y1 - y0) * t
+      } else if (cfg.handAnim.type === 'swipe_path' && this.step7Targets.length >= 2) {
+        // Draw glowing light-blue dashed U-path connecting all 5 target cells
+        const pathPts = this.step7Targets.map((p) => ({
+          x: bx + (p.c + 0.5) * (cellSize + gap),
+          y: by + (p.r + 0.5) * (cellSize + gap)
+        }))
         ctx.save()
-        ctx.font = '30px sans-serif'
-        ctx.textAlign = 'center'
-        ctx.textBaseline = 'middle'
-        ctx.fillText('👆', hx, hy + 12)
+        ctx.beginPath()
+        pathPts.forEach((p, i) => {
+          if (i === 0) ctx.moveTo(p.x, p.y)
+          else ctx.lineTo(p.x, p.y)
+        })
+        ctx.strokeStyle = 'rgba(79, 195, 247, 0.92)'
+        ctx.lineWidth = 5
+        ctx.lineCap = 'round'
+        ctx.lineJoin = 'round'
+        ctx.setLineDash([8, 6])
+        ctx.shadowColor = 'rgba(41, 182, 246, 0.85)'
+        ctx.shadowBlur = 10
+        ctx.stroke()
+        ctx.restore()
+
+        // Smooth 2.6s continuous U-path glove traversal across all segments
+        const t = (this.now % 2600) / 2600
+        const segCount = pathPts.length - 1
+        const scaled = Math.min(segCount - 0.0001, Math.max(0, (t - 0.08) / 0.82) * segCount)
+        const segIdx = Math.floor(scaled)
+        const segT = scaled - segIdx
+        const pA = pathPts[segIdx]
+        const pB = pathPts[Math.min(segCount, segIdx + 1)]
+        const hx = pA.x + (pB.x - pA.x) * segT
+        const hy = pA.y + (pB.y - pA.y) * segT
+        const alpha = t < 0.08 ? t / 0.08 : t > 0.9 ? (1 - t) / 0.1 : 1
+        ctx.save()
+        ctx.globalAlpha = Math.max(0, Math.min(1, alpha))
+        ctx.translate(hx, hy)
+        ctx.scale(0.92, 0.92)
+        if (handImg) {
+          ctx.drawImage(handImg, -8, -6, 48, 48)
+        }
         ctx.restore()
       }
     }
