@@ -5,7 +5,7 @@ import { fileURLToPath } from 'url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..')
-const OUT = path.join(ROOT, 'dist', 'wx-minigame')
+const OUT = path.join(ROOT, 'dist', '猫猫藏哪啦')
 
 fs.mkdirSync(OUT, { recursive: true })
 
@@ -53,7 +53,7 @@ fs.writeFileSync(
       setting: { urlCheck: false, es6: true, minified: true },
       compileType: 'game',
       appid: 'touristappid',
-      projectname: 'maomao-cang-na-la'
+      projectname: '猫猫藏哪啦'
     },
     null,
     2
@@ -96,4 +96,4 @@ fs.writeFileSync(path.join(subOut2, 'game.js'), 'module.exports = {};\n')
 fs.rmSync(path.join(OUT, 'static', 'pets'), { recursive: true, force: true })
 fs.rmSync(path.join(OUT, 'static', 'sprites'), { recursive: true, force: true })
 
-console.log('WeChat Mini Game build complete (with skins subpackage) -> dist/wx-minigame/')
+console.log('WeChat Mini Game build complete (with skins subpackage) -> dist/猫猫藏哪啦/')
