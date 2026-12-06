@@ -1,0 +1,149 @@
+/**
+ * 《猫猫藏哪啦》最终收口视觉样式（零发挥直接引入生效）
+ */
+
+/* ========== 1. 首页黄金三段构图：Logo 绝不压侧边胶囊 + 中部下移饱满 + 隐藏 300 关字条 ========== */
+.home-logo-img {
+  width: min(64%, 236px) !important;
+  margin: 10px auto 12px !important;
+  position: relative;
+  z-index: 5;
+}
+.home-side-column-left,
+.home-side-column-right {
+  top: 158px !important; /* 下移避让 Logo，彻底杜绝遮挡「入口有奖/每日挑战/玩法教学」 */
+}
+.home-center-stage {
+  margin-top: 38px !important; /* 中部大萌宠 + 主按钮整体下移填满下半屏空白 */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+}
+.home-center-pet {
+  width: 178px !important;
+  height: 178px !important;
+}
+/* 隐藏首页主按钮下方的「已通关 X / 300 关」 */
+.home-level-progress-pill {
+  display: none !important;
+}
+
+/* ========== 2. 局内规则横卡：一体化奶油糖果底座 + 保留 3 个迷你九宫格图示 ========== */
+.ingame-rule-banner-with-icons {
+  width: min(92%, 356px);
+  margin: 6px auto 10px;
+  background: linear-gradient(180deg, #FFFFFF 0%, #F7FBFF 100%);
+  border: 2.5px solid #CFE3F5;
+  border-radius: 18px;
+  box-shadow: 0 4px 0 #BDD5EC, 0 8px 16px rgba(45, 75, 110, 0.10);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 6px 4px;
+}
+.ingame-rule-slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 2px 4px;
+  position: relative;
+}
+.ingame-rule-slot:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: 16%;
+  height: 68%;
+  width: 1.5px;
+  background: #DFECF7;
+}
+.ingame-rule-slot .rule-mini-icon {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+}
+.ingame-rule-slot .rule-label {
+  font-family: 'PingFang SC', 'YouYuan', 'Microsoft YaHei', sans-serif;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #2B4C7E;
+  line-height: 1.2;
+}
+
+/* ========== 3. 宠物图鉴顶部分类：改为单行横向可滑动胶囊栏（彻底去两排杂乱） ========== */
+.skin-series-tabs-single-row {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  overflow-x: auto !important;
+  -webkit-overflow-scrolling: touch;
+  gap: 7px !important;
+  padding: 2px 18px 4px 2px !important;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to right, #000 88%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, #000 88%, transparent 100%);
+}
+.skin-series-tabs-single-row::-webkit-scrollbar {
+  display: none;
+}
+.skin-series-tabs-single-row > button {
+  flex: 0 0 auto !important;
+  white-space: nowrap !important;
+  font-family: 'PingFang SC', 'YouYuan', 'Microsoft YaHei', sans-serif !important;
+  font-size: 13.5px !important;
+  font-weight: 800 !important;
+  padding: 6px 13px !important;
+}
+
+/* ========== 4. 退出弹窗 / 规则弹窗 / 桌面引导弹窗：统一暖棕圆润字体 + 卡片化 + 3D糖果按钮 ========== */
+.modal-cute-title {
+  font-family: 'PingFang SC', 'YouYuan', 'Microsoft YaHei', sans-serif !important;
+  font-size: 20px !important;
+  font-weight: 800 !important;
+  color: #4E342E !important;
+  letter-spacing: 0.5px;
+}
+.modal-cute-body {
+  font-family: 'PingFang SC', 'YouYuan', 'Microsoft YaHei', sans-serif !important;
+  font-size: 15px !important;
+  font-weight: 600 !important;
+  line-height: 1.65 !important;
+  color: #5D4037 !important;
+}
+.modal-rule-row {
+  background: #F4F9FE;
+  border: 1.5px solid #DCEAF7;
+  border-radius: 14px;
+  padding: 10px 13px;
+  margin-bottom: 8px;
+  font-family: 'PingFang SC', 'YouYuan', 'Microsoft YaHei', sans-serif;
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.5;
+  color: #4E342E;
+  text-align: left;
+}
+.modal-rule-row b,
+.modal-rule-row strong {
+  color: #E65100;
+}
+.modal-btn-candy-green {
+  background: linear-gradient(180deg, #5AD87E 0%, #34BE5D 100%) !important;
+  border: 2.5px solid #E9FFF0 !important;
+  border-radius: 999px !important;
+  box-shadow: 0 5px 0 #219444, 0 10px 18px rgba(52, 190, 93, 0.28) !important;
+  color: #FFFFFF !important;
+  font-size: 17px !important;
+  font-weight: 800 !important;
+  padding: 12px 20px !important;
+}
+.modal-btn-candy-soft {
+  background: linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 100%) !important;
+  border: 2px solid #D8E2EC !important;
+  border-radius: 999px !important;
+  box-shadow: 0 4px 0 #CBD5E1 !important;
+  color: #5D4037 !important;
+  font-size: 16px !important;
+  font-weight: 800 !important;
+  padding: 11px 20px !important;
+}
