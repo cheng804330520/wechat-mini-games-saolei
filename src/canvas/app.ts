@@ -68,6 +68,12 @@ import {
 } from '@/core/juiceFxEngine'
 import { getDailyLevel, getLevelById, getMainLevelSync, TOTAL_LEVELS } from '@/core/levelLoader'
 import { AliveTopPetStage, computeBoardTilePetTransform } from '@/core/petAliveAnimator'
+import {
+  checkNewUnlockForLevel,
+  isFeatureUnlocked,
+  type FeatureUnlockDef
+} from '@/core/progressiveUnlock'
+import { analyzeSmartLogicHint, type SmartLogicHintResult } from '@/core/smartLogicHint'
 import { getRarityRevealFX } from '@/core/rarityFeedback'
 import { CanvasSwipeTabController, type TabRect } from '@/core/petDexSwipeTabs'
 import { CHECKIN_7DAY_REWARDS, DAILY_FIRST_WIN_COINS, getNextCheckinDay } from '@/core/retentionRewards'
@@ -163,7 +169,8 @@ export class MaomaoCanvasApp {
     | 'desktopReward'
     | 'ageRating'
     | 'autoXModal'
-    | 'devMenu' = ''
+    | 'devMenu'
+    | 'featureUnlock' = ''
   private pendingBuySkin: SkinItem | null = null
   private pendingNextLevel: number | null = null
   private activeSkinTab: 'all' | SkinSeriesId = 'all'
@@ -241,6 +248,8 @@ export class MaomaoCanvasApp {
   private waveFlashCells = new Map<string, number>()
   private cellRevealedAt = new Map<string, number>()
   private devTapDetector = new SecretTapDetector(7, 2500)
+  private activeLogicHint: SmartLogicHintResult | null = null
+  private activeUnlockCard: FeatureUnlockDef | null = null
 
   private hitRects: HitRect[] = []
   private particles: Particle[] = []
@@ -455,6 +464,12 @@ export class MaomaoCanvasApp {
         h.onTap()
         return
       }
+    }
+
+    // Dismiss active Smart Logic Hint spotlight if tapping outside "快速应用"
+    if (this.activeLogicHint) {
+      this.activeLogicHint = null
+      return
     }
 
     const cell = this.pointToCell(pt)
@@ -826,6 +841,7 @@ export class MaomaoCanvasApp {
     this.juiceFx.reset()
     this.topStage.reset()
     this.cellRevealedAt.clear()
+    this.activeLogicHint = null
     this.comboBadgeUntil = 0
     const saved = !daily && !forceReset ? this.player.data.savedRun : null
     const resuming = !!(saved && saved.levelId === lvId)
@@ -880,6 +896,16 @@ export class MaomaoCanvasApp {
     this.cellBounce.clear()
     this.modal = ''
     this.scene = 'game'
+    if (!daily && lvId >= 1) {
+      const unlocked = checkNewUnlockForLevel(lvId)
+      if (unlocked) {
+        if (unlocked.key === 'auto_clear_x') {
+          grantAutoXRounds(1)
+        }
+        this.activeUnlockCard = unlocked
+        this.modal = 'featureUnlock'
+      }
+    }
     healingAudio.playBgm('play')
     healingAudio.playSfx('deal')
   }
@@ -1625,10 +1651,15 @@ export class MaomaoCanvasApp {
 
     const subY = top + 42
 
-    // Compute tight board tray + rule banner + 84px Alive Top Pet Stage (76x76 pet, +10px top clearance!)
+    // Compute tight board tray + rule banner + 84px Alive Top Pet Stage (progressive unlock Lv 7+)
+    const maxLv = Math.max(this.player.data.currentLevel, this.player.data.clearedCount + 1)
     const dockReserve = 104
     const cardH = 44
-    const showStage = this.topStageOn && this.level.id !== 0 && this.onboardingStep === 'DONE'
+    const showStage =
+      this.topStageOn &&
+      this.level.id !== 0 &&
+      this.onboardingStep === 'DONE' &&
+      isFeatureUnlocked('pet_dex_stage', maxLv)
     const stageH = showStage ? 84 : 0
     const topStart = subY + 34
     const maxBoard = Math.min(W - 24, H - topStart - cardH - stageH - 12 - dockReserve)
@@ -1660,8 +1691,8 @@ export class MaomaoCanvasApp {
       )
     }
 
-    // In-game "⚡ 自动清格" commercial privilege pill (left blank area beside Top Pet Stage)
-    if (this.level.id !== 0 && this.onboardingStep === 'DONE') {
+    // In-game "⚡ 自动清格" commercial privilege pill (progressive unlock Lv 10+)
+    if (this.level.id !== 0 && this.onboardingStep === 'DONE' && isFeatureUnlocked('auto_clear_x', maxLv)) {
       const axSt = getAutoXStatus()
       const axW = axSt.isActive ? 124 : 96
       const axY = showStage ? stageY - 14 : ruleY + cardH + 4
@@ -2022,59 +2053,179 @@ export class MaomaoCanvasApp {
       this.addHit(id, x, propY, tbW, propH + 5, onTap)
     }
 
-    drawToolPropCard('tool_undo', dockX, 'icon_tool_undo', '撤回', 'default', () => {
-      if (this.engine?.undo()) {
-        this.vibrate('light')
-        this.persistRunIfMain()
-      }
-    })
+    // Left: 💡 思路 (progressive unlock Lv 3+, replaces 撤回!)
+    const canLogicHint = isFeatureUnlocked('logic_hint', maxLv)
+    if (canLogicHint) {
+      drawToolPropCard('tool_logic_hint', dockX, 'icon_tool_hint', '💡 思路', 'default', () => {
+        if (!this.engine || !this.level) return
+        const paletteNames = ['绿色', '蓝色', '黄色', '紫色', '粉色', '橙色', '青色', '灰蓝色']
+        const res = analyzeSmartLogicHint(
+          this.level.size,
+          this.level.regions,
+          this.engine.board,
+          this.level.solution,
+          paletteNames
+        )
+        if (res) {
+          this.activeLogicHint = res
+          healingAudio.playSfx('hint')
+        } else {
+          this.showToast('当前局势已非常明朗，可以直接翻宠哦~')
+        }
+      })
+    }
 
+    // Middle: 🔍 查找 (progressive unlock Lv 5+, renamed from 提示)
     const isFreeStep6 = this.onboardingStep === 'STEP6_FREE_FINISH_TWO'
     const adOk = isRewardedAdAvailable()
-    const hintLbl = isFreeStep6
-      ? '免费提示'
-      : this.player.data.hints > 0
-        ? `提示 ${this.player.data.hints}/${HINT_STOCK_CAP}`
-        : adOk
-          ? '提示(广告)'
-          : '提示已用完'
-    drawToolPropCard('tool_hint', dockX + tbW + dockGap, 'icon_tool_hint', hintLbl, 'hint', () => {
-      if (!this.engine) return
-      if (isFreeStep6) {
-        this.triggerDirectHint()
-        return
-      }
-      if (this.player.data.hints <= 0) {
-        if (!adOk) {
-          this.showToast('提示已用完，通关5关宝箱或签到可领取哦~')
+    const canFindCat = isFreeStep6 || isFeatureUnlocked('find_cat', maxLv)
+    if (canFindCat) {
+      const hintLbl = isFreeStep6
+        ? '免费查找'
+        : this.player.data.hints > 0
+          ? `🔍 查找 ${this.player.data.hints}/${HINT_STOCK_CAP}`
+          : adOk
+            ? '查找(广告)'
+            : '查找已用完'
+      drawToolPropCard('tool_hint', dockX + tbW + dockGap, 'icon_tool_hint', hintLbl, 'hint', () => {
+        if (!this.engine) return
+        if (isFreeStep6) {
+          this.triggerDirectHint()
           return
         }
-        this.runRewardedAd('hint', () => {
-          const ov = this.player.grantHints(1)
-          if (ov) this.showToast(ov)
-          this.triggerDirectHint()
-        })
-        return
-      }
-      this.player.data.hints -= 1
-      this.player.save()
-      this.triggerDirectHint()
-    })
-
-    const cbOn = this.player.data.colorblind
-    drawToolPropCard(
-      'tool_cb',
-      dockX + (tbW + dockGap) * 2,
-      'icon_tool_colorblind',
-      cbOn ? '纹路：开' : '纹路：关',
-      cbOn ? 'active' : 'default',
-      () => {
-        this.player.data.colorblind = !this.player.data.colorblind
+        if (this.player.data.hints <= 0) {
+          if (!adOk) {
+            this.showToast('查找次数已用完，通关5关宝箱或签到可领取哦~')
+            return
+          }
+          this.runRewardedAd('hint', () => {
+            const ov = this.player.grantHints(1)
+            if (ov) this.showToast(ov)
+            this.triggerDirectHint()
+          })
+          return
+        }
+        this.player.data.hints -= 1
         this.player.save()
-        this.vibrate('light')
-        this.showToast(this.player.data.colorblind ? '已开启色盲浮雕纹路' : '已关闭色盲浮雕纹路')
+        this.triggerDirectHint()
+      })
+    }
+
+    // Right: 🌿 纹路 (progressive unlock Lv 12+)
+    if (isFeatureUnlocked('colorblind_tex', maxLv)) {
+      const cbOn = this.player.data.colorblind
+      drawToolPropCard(
+        'tool_cb',
+        dockX + (tbW + dockGap) * 2,
+        'icon_tool_colorblind',
+        cbOn ? '纹路：开' : '纹路：关',
+        cbOn ? 'active' : 'default',
+        () => {
+          this.player.data.colorblind = !this.player.data.colorblind
+          this.player.save()
+          this.vibrate('light')
+          this.showToast(this.player.data.colorblind ? '已开启色盲浮雕纹路' : '已关闭色盲浮雕纹路')
+        }
+      )
+    }
+
+    // Smart Logic Hint Spotlight Overlay (dark mask + lit highlightCells + white bubble + yellow 快速应用 button)
+    if (this.activeLogicHint && !this.modal) {
+      const lh = this.activeLogicHint
+      const { x: bx, y: by, cellSize: cs, gap: gp } = this.boardRect
+      // 1. Dark spotlight mask with evenodd cutouts for highlightCells
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(0, 0, W, H)
+      for (const pt of lh.highlightCells) {
+        const hx = bx + pt.c * (cs + gp)
+        const hy = by + pt.r * (cs + gp)
+        ctx.rect(hx - 2, hy - 2, cs + 4, cs + 4)
       }
-    )
+      ctx.fillStyle = 'rgba(12, 16, 28, 0.62)'
+      ctx.fill('evenodd')
+      ctx.restore()
+
+      // 2. Pulsing bright white border on highlightCells
+      const pulse = 0.72 + 0.28 * Math.sin(this.now / 170)
+      for (const pt of lh.highlightCells) {
+        const hx = bx + pt.c * (cs + gp)
+        const hy = by + pt.r * (cs + gp)
+        ctx.save()
+        ctx.strokeStyle = `rgba(255, 255, 255, ${pulse})`
+        ctx.lineWidth = 3.5
+        this.roundRect(hx - 1.5, hy - 1.5, cs + 3, cs + 3, 12)
+        ctx.stroke()
+        ctx.restore()
+      }
+
+      // 3. Top white speech bubble above board
+      const bubW = Math.min(W - 24, 356)
+      const bubX = (W - bubW) / 2
+      ctx.font = this.fBody(14.5, 800)
+      const fullTxt = `💡 ${lh.explanation}`
+      const lines: string[] = []
+      let curL = ''
+      for (const ch of fullTxt) {
+        if (ctx.measureText(curL + ch).width > bubW - 32 && curL.length > 0) {
+          lines.push(curL)
+          curL = ch
+        } else {
+          curL += ch
+        }
+      }
+      if (curL) lines.push(curL)
+      const bubH = Math.max(52, 24 + lines.length * 22)
+      const bubY = Math.max(this.p.safeTop + 44, by - bubH - 14)
+      this.roundRect(bubX, bubY, bubW, bubH, 18)
+      ctx.fillStyle = '#FFFFFF'
+      ctx.fill()
+      ctx.strokeStyle = '#38BDF8'
+      ctx.lineWidth = 2.5
+      ctx.stroke()
+      ctx.fillStyle = '#3E2723'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      lines.forEach((ln, idx) => {
+        ctx.fillText(ln, W / 2, bubY + 22 + idx * 22)
+      })
+
+      // 4. Bottom bright yellow "快速应用" button
+      const apW = 200
+      const apH = 48
+      const apX = (W - apW) / 2
+      const apY = H - apH - 28
+      this.roundRect(apX, apY + 5, apW, apH, 24)
+      ctx.fillStyle = '#CA8A04'
+      ctx.fill()
+      this.roundRect(apX, apY, apW, apH, 24)
+      ctx.fillStyle = '#FACC15'
+      ctx.fill()
+      ctx.strokeStyle = '#FEF9C3'
+      ctx.lineWidth = 2.5
+      ctx.stroke()
+      ctx.fillStyle = '#4E342E'
+      ctx.font = this.fBody(17, 900)
+      ctx.fillText('⚡ 快速应用', W / 2, apY + apH / 2)
+      this.addHit('smart_hint_apply', apX, apY, apW, apH + 5, () => {
+        const curHint = this.activeLogicHint
+        this.activeLogicHint = null
+        if (!curHint || !this.engine) return
+        if (curHint.actionType === 'mark_x') {
+          curHint.actionCells.forEach((pt, idx) => {
+            this.applyCellX(pt.r, pt.c, true, idx === 0, false)
+          })
+        } else if (curHint.actionType === 'clear_wrong_x') {
+          curHint.actionCells.forEach((pt, idx) => {
+            this.applyCellX(pt.r, pt.c, false, idx === 0, false)
+          })
+        } else if (curHint.actionType === 'place_cat') {
+          curHint.actionCells.forEach((pt) => {
+            this.applyReveal(pt.r, pt.c)
+          })
+        }
+      })
+    }
   }
 
   private triggerDirectHint() {
@@ -2332,7 +2483,7 @@ export class MaomaoCanvasApp {
               ? 468
               : this.modal === 'energy'
                 ? 260
-                : this.modal === 'autoXModal'
+                : this.modal === 'autoXModal' || this.modal === 'featureUnlock'
                   ? 316
                   : 330
     const cx = (W - cw) / 2
@@ -3567,6 +3718,38 @@ export class MaomaoCanvasApp {
         this.modal = ''
         this.showToast('🔄 存档已重置，进入第 0 关教学')
         this.startOnboardingBoard(false)
+      })
+    } else if (this.modal === 'featureUnlock' && this.activeUnlockCard) {
+      const uc = this.activeUnlockCard
+      ctx.font = '900 44px sans-serif'
+      ctx.textAlign = 'center'
+      ctx.fillText(uc.icon, W / 2, cy + 56)
+      ctx.font = this.fBody(20, 900)
+      ctx.fillStyle = '#EA580C'
+      ctx.fillText('🎉 新功能解锁！', W / 2, cy + 104)
+      ctx.font = this.fBody(17, 800)
+      ctx.fillStyle = '#4E342E'
+      ctx.fillText(uc.title, W / 2, cy + 136)
+      ctx.font = this.fBody(14, 600)
+      ctx.fillStyle = '#5D4037'
+      const dLines: string[] = []
+      let dl = ''
+      for (const ch of uc.desc) {
+        if (ctx.measureText(dl + ch).width > cw - 52 && dl.length > 0) {
+          dLines.push(dl)
+          dl = ch
+        } else {
+          dl += ch
+        }
+      }
+      if (dl) dLines.push(dl)
+      dLines.slice(0, 3).forEach((ln, idx) => {
+        ctx.fillText(ln, W / 2, cy + 170 + idx * 22)
+      })
+      this.drawPillText(cx + 28, cy + ch - 64, cw - 56, 46, '太棒啦，去试试！', '#52D938', '#FFFFFF', 17)
+      this.addHit('unlock_ok', cx + 28, cy + ch - 64, cw - 56, 46, () => {
+        this.activeUnlockCard = null
+        this.modal = ''
       })
     }
   }
