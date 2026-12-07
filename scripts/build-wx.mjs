@@ -82,6 +82,9 @@ fs.mkdirSync(subOut, { recursive: true })
 fs.cpSync(path.join(ROOT, 'src', 'static', 'subpackages', 'skins', 'sprites_20f'), path.join(subOut, 'sprites_20f'), {
   recursive: true
 })
+fs.cpSync(path.join(ROOT, 'src', 'static', 'subpackages', 'skins', 'pets_3f'), path.join(subOut, 'pets_3f'), {
+  recursive: true
+})
 fs.writeFileSync(path.join(subOut, 'game.js'), 'module.exports = {};\n')
 
 // Subpackage 2: 24 unlockable Wave 2 20f sheets + empty game.js entry

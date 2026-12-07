@@ -1,4 +1,5 @@
 import { JELLY_TILES_10 } from '@/core/jellyTilesAndBounce'
+import { PETS_WITH_3F_SET, type Pet3FrameSet } from '@/core/pet60fps3FrameRenderer'
 import { SKINS_48, SKINS_BY_ID } from '@/data/skinsCatalog48'
 import { ensureSkinsSubpackageLoaded } from '@/data/Sprite20Player'
 import type { PlatformAdapter } from './platform'
@@ -10,6 +11,8 @@ export class AssetStore {
   private tilesCb = new Map<number, HTMLImageElement>()
   private uiImages = new Map<string, HTMLImageElement>()
   private loadingSheets = new Set<string>()
+  private frames3f = new Map<string, Pet3FrameSet>()
+  private loading3f = new Set<string>()
   private platform: PlatformAdapter | null = null
   public ready = false
 
@@ -138,5 +141,36 @@ export class AssetStore {
       this.ensureSheet20(petId)
     }
     return img
+  }
+
+  /** Lazy-load native 3D 3-frame PNGs (open/blink/smile) from skins subpackage */
+  private async ensurePet3Frames(petId: string): Promise<void> {
+    if (!this.platform || this.frames3f.has(petId) || this.loading3f.has(petId)) return
+    this.loading3f.add(petId)
+    try {
+      const ok = await ensureSkinsSubpackageLoaded('skins')
+      if (!ok) return
+      const [open, blink, smile] = await Promise.all([
+        this.platform.createImage(`subpackages/skins/pets_3f/${petId}_open.png`).catch(() => null),
+        this.platform.createImage(`subpackages/skins/pets_3f/${petId}_blink.png`).catch(() => null),
+        this.platform.createImage(`subpackages/skins/pets_3f/${petId}_smile.png`).catch(() => null)
+      ])
+      if (open) {
+        this.frames3f.set(petId, { open, blink, smile })
+      }
+    } finally {
+      this.loading3f.delete(petId)
+    }
+  }
+
+  /** Return 3-frame set for upgraded pets (or high-res thumb fallback for others) */
+  getPet3Frames(petId: string): Pet3FrameSet {
+    const id = petId || 'cat'
+    if (PETS_WITH_3F_SET.has(id)) {
+      const cached = this.frames3f.get(id)
+      if (cached) return cached
+      this.ensurePet3Frames(id)
+    }
+    return { open: this.getThumb(id) || null }
   }
 }

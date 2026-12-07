@@ -67,7 +67,8 @@ import {
   type JuiceFxMode
 } from '@/core/juiceFxEngine'
 import { getDailyLevel, getLevelById, getMainLevelSync, TOTAL_LEVELS } from '@/core/levelLoader'
-import { AliveTopPetStage, computeBoardTilePetTransform } from '@/core/petAliveAnimator'
+import { computeBoardTilePetTransform } from '@/core/petAliveAnimator'
+import { Pet60FpsAnimator } from '@/core/pet60fps3FrameRenderer'
 import {
   checkNewUnlockForLevel,
   isFeatureUnlocked,
@@ -256,6 +257,8 @@ export class MaomaoCanvasApp {
   private juiceFx = new CinematicJuiceFxEngine()
   private comboBadgeText = ''
   private comboBadgeUntil = 0
+  private homePetAnim = new Pet60FpsAnimator()
+  private victoryPetAnim = new Pet60FpsAnimator()
   private waveFlashCells = new Map<string, number>()
   private cellRevealedAt = new Map<string, number>()
   private devTapDetector = new SecretTapDetector(7, 2500)
@@ -1561,12 +1564,18 @@ export class MaomaoCanvasApp {
     ctx.arc(W / 2, cy, 102, 0, Math.PI * 2)
     ctx.fill()
 
-    this.drawPet(this.player.data.equippedPet, W / 2, cy, 168, this.now < this.heroActUntil, true, 0, 0, this.heroSprite)
+    this.homePetAnim.renderPortrait(
+      ctx,
+      this.assets.getPet3Frames(this.player.data.equippedPet),
+      W / 2,
+      cy,
+      168,
+      this.now,
+      false
+    )
     this.addHit('hero_pet', W / 2 - 80, cy - 80, 160, 160, () => {
-      this.heroActUntil = this.now + 1670
-      this.heroSprite.playOnce()
+      this.homePetAnim.triggerPokeSmile(W / 2, cy)
       this.vibrate('light')
-      this.spawnStarBurst(W / 2, cy - 20, 8)
       healingAudio.playPetSfx(this.player.data.equippedPet)
     })
 
@@ -3169,13 +3178,16 @@ export class MaomaoCanvasApp {
       ctx.fillStyle = '#FFFFFF'
       ctx.fillText('获得胜利', W / 2, ribY + 18)
 
-      // 2. Enlarged central hero pet (148x148) with gentle Q-elastic breathing scale
-      const petBreath = 1 + 0.035 * Math.sin(this.now / 380)
-      ctx.save()
-      ctx.translate(W / 2, petCy)
-      ctx.scale(petBreath, 2 - petBreath)
-      this.drawPet(this.player.data.equippedPet, 0, 0, 148, false, false, 0, 0, this.shopPreviewSprite)
-      ctx.restore()
+      // 2. Enlarged central hero pet (148x148) with 60FPS smooth breathing + auto smile (forceSmile = true)
+      this.victoryPetAnim.renderPortrait(
+        ctx,
+        this.assets.getPet3Frames(this.player.data.equippedPet),
+        W / 2,
+        petCy,
+        148,
+        this.now,
+        true
+      )
 
       // 3. Title (24px bold, 16px clear gap below pet) + standalone light-green stamina refund pill (8px below)
       ctx.font = this.fDisp(24, 900)
