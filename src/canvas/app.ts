@@ -75,6 +75,8 @@ import { drawVectorSpark, PetRarity60FpsAnimator, type PetRarity } from '@/core/
 import { drawUiIcon, preloadUiIcons } from '@/core/uiIconRegistry'
 import { drawPolishedRuleBar } from '@/core/ruleBarRenderer'
 import { drawComboBadge, floatingText } from '@/core/floatingTextSystem'
+import { drawHomeCtaButton } from '@/core/homeCtaButtonRenderer'
+import { drawVictoryPetSpeechBubble, pickVictoryPetQuote } from '@/core/petVictoryQuotes'
 import {
   checkNewUnlockForLevel,
   isFeatureUnlocked,
@@ -264,6 +266,8 @@ export class MaomaoCanvasApp {
   private comboBadgeCount = 0
   private comboBadgeUntil = 0
   private devUnlimitedProps = false
+  private victoryQuote = ''
+  private victoryOpenTs = 0
   private homePetAnim = new PetRarity60FpsAnimator()
   private victoryPetAnim = new PetRarity60FpsAnimator()
   private waveFlashCells = new Map<string, number>()
@@ -884,6 +888,8 @@ export class MaomaoCanvasApp {
           },
           onOpenVictoryModal: () => {
             this.modal = 'win'
+            this.victoryQuote = pickVictoryPetQuote(this.player.data.equippedPet)
+            this.victoryOpenTs = this.now
             branchAnalytics.reportShareExpose(wonLevelId)
             branchAnalytics.reportAdExpose('victory_10x')
           },
@@ -1525,6 +1531,10 @@ export class MaomaoCanvasApp {
     const sideY = Math.max(80, top + 66)
     if (!isMinimalHome) {
       const unlockable = this.player.getUnlockableSkinCount()
+      const todayKey = new Date().toISOString().slice(0, 10)
+      const dexSeenDate = this.p.storageGet<string>('maomao_dex_badge_seen_date_v1', '')
+      const dexSeenCount = this.p.storageGet<number>('maomao_dex_badge_seen_count_v1', 0)
+      const showDexBadge = unlockable > 0 && (dexSeenDate !== todayKey || unlockable > dexSeenCount)
       const shortcutState = getShortcutRewardState()
       drawCloudCapsule(
         12,
@@ -1532,6 +1542,8 @@ export class MaomaoCanvasApp {
         'icon_skin',
         '皮肤',
         () => {
+          this.p.storageSet('maomao_dex_badge_seen_date_v1', todayKey)
+          this.p.storageSet('maomao_dex_badge_seen_count_v1', unlockable)
           ensureSkinsSubpackageLoaded('skins')
           ensureSkinsSubpackageLoaded('skins2')
           this.selectedShopPetId = this.player.data.equippedPet
@@ -1540,7 +1552,7 @@ export class MaomaoCanvasApp {
           branchAnalytics.reportFeatureExpose('buy_pet')
           this.modal = 'skins'
         },
-        unlockable > 0 ? String(unlockable) : undefined
+        showDexBadge ? String(unlockable) : undefined
       )
       drawCloudCapsule(
         12,
@@ -1581,7 +1593,7 @@ export class MaomaoCanvasApp {
       setGameClubOverlayVisible(false)
     }
 
-    const bundleTop = Math.max(150, top + 126)
+    const bundleTop = Math.max(180, top + 156)
     const logoImg = this.assets.getUiImage('logo_maomao')
     let logoBottomY = bundleTop + 82
     if (logoImg && logoImg.naturalWidth > 0) {
@@ -1643,33 +1655,22 @@ export class MaomaoCanvasApp {
       }
     })
 
-    // Main 3D warm orange-gold candy CTA button (.home-cta-candy)
-    const btnW = 248
+    // Main 3D jelly CTA button (v1.3.0 standard renderer)
+    const btnW = 240
     const btnH = 58
     const bx = (W - btnW) / 2
     const by = cy + 106
-    this.roundRect(bx, by + 6, btnW, btnH, 29)
-    ctx.fillStyle = '#C84B0E'
-    ctx.fill()
-    this.roundRect(bx, by, btnW, btnH, 29)
-    const gBtn = ctx.createLinearGradient(0, by, 0, by + btnH)
-    gBtn.addColorStop(0, '#FFB74D')
-    gBtn.addColorStop(0.52, '#FF8A2B')
-    gBtn.addColorStop(1, '#F56B1D')
-    ctx.fillStyle = gBtn
-    ctx.fill()
-    ctx.strokeStyle = '#FFF8E7'
-    ctx.lineWidth = 3
-    ctx.stroke()
-    this.roundRect(bx + 20, by + 6, btnW - 40, 15, 8)
-    ctx.fillStyle = 'rgba(255,255,255,0.42)'
-    ctx.fill()
-    ctx.fillStyle = '#FFFFFF'
-    ctx.font = this.fDisp(20, 900)
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
     const hasSaved = this.player.data.savedRun?.levelId === this.player.data.currentLevel
-    ctx.fillText(hasSaved ? `继续第 ${this.player.data.currentLevel} 关` : `第 ${this.player.data.currentLevel} 关 (-2体力)`, W / 2, by + btnH / 2)
+    drawHomeCtaButton(ctx, {
+      cx: W / 2,
+      cy: by + btnH / 2,
+      width: btnW,
+      height: btnH,
+      label: hasSaved ? `继续第 ${this.player.data.currentLevel} 关` : `第 ${this.player.data.currentLevel} 关`,
+      staminaCost: hasSaved ? 0 : 2,
+      nowMs: this.now,
+      drawEnergyIcon: (c, ix, iy, sz) => drawUiIcon(c, 'energy', ix, iy, sz)
+    })
     this.addHit('start_play', bx, by, btnW, btnH + 6, () => {
       if (!this.player.isOnboardingDone() && this.player.data.clearedCount === 0) {
         this.startOnboardingBoard(false)
@@ -1764,7 +1765,7 @@ export class MaomaoCanvasApp {
     const maxLv = Math.max(this.player.data.currentLevel, this.player.data.clearedCount + 1)
     const showAutoX = this.level.id !== 0 && this.onboardingStep === 'DONE' && isFeatureUnlocked('auto_clear_x', maxLv)
     const showRuleBanner = this.level.id !== 0 && this.onboardingStep === 'DONE'
-    const dockReserve = showAutoX ? 152 : 104
+    const dockReserve = showAutoX ? 140 : 104
     const cardH = showRuleBanner ? 44 : 0
     const topStart = subY + 34
     const maxBoard = Math.min(W - 24, H - topStart - (showRuleBanner ? cardH + 12 : 0) - dockReserve)
@@ -1781,7 +1782,7 @@ export class MaomaoCanvasApp {
       const barW = Math.min(Math.round(W * 0.82), 312)
       const barH = 38
       const barX = Math.round((W - barW) / 2)
-      const barY = Math.min(trayY + maxBoard + 10, H - 144)
+      const barY = Math.min(trayY + maxBoard + 8, H - 134)
       ctx.save()
       this.roundRect(barX, barY, barW, barH, 19)
       if (axSt.isActive) {
@@ -2795,13 +2796,21 @@ export class MaomaoCanvasApp {
         const active = this.activeSkinTab === tr.id
         this.drawPillText(tx, tabY, tr.width, tabH, tr.label, active ? '#52D938' : '#F1F5F9', active ? '#FFFFFF' : '#4E342E', 13.5)
       })
-      // 24px right-edge transparent -> white fade cue when more tabs exist to the right
-      const fadeX = areaX + areaW - 24
-      const gFade = ctx.createLinearGradient(fadeX, tabY, areaX + areaW, tabY)
-      gFade.addColorStop(0, 'rgba(255,255,255,0)')
-      gFade.addColorStop(1, 'rgba(255,255,255,0.96)')
-      ctx.fillStyle = gFade
-      ctx.fillRect(fadeX, tabY - 2, 24, tabH + 4)
+      // 28px right-edge white fade + subtle › chevron when more tabs exist to the right
+      if (this.skinTabCtrl.scrollX < totalTabW - areaW - 4) {
+        const fadeX = areaX + areaW - 28
+        const gFade = ctx.createLinearGradient(fadeX, tabY, areaX + areaW, tabY)
+        gFade.addColorStop(0, 'rgba(255,255,255,0)')
+        gFade.addColorStop(0.75, 'rgba(255,255,255,0.94)')
+        gFade.addColorStop(1, '#FFFFFF')
+        ctx.fillStyle = gFade
+        ctx.fillRect(fadeX, tabY - 2, 28, tabH + 4)
+        ctx.fillStyle = '#94A3B8'
+        ctx.font = '700 18px sans-serif'
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'middle'
+        ctx.fillText('›', areaX + areaW - 7, tabY + tabH / 2 - 1)
+      }
       ctx.restore()
 
       // 3. Series Full-Collection Reward Banner
@@ -3220,7 +3229,7 @@ export class MaomaoCanvasApp {
       this.addHit('daily_go', cx + 24, cy + 196, cw - 48, 48, () => this.startLevel(1, true))
     } else if (this.modal === 'win') {
       // 1. Slow rotating soft golden sunbeams behind enlarged 148x148 hero pet
-      const petCy = cy + 144
+      const petCy = cy + 150
       ctx.save()
       ctx.translate(W / 2, petCy)
       ctx.rotate(this.now / 2600)
@@ -3269,6 +3278,10 @@ export class MaomaoCanvasApp {
         this.now,
         'victory'
       )
+      if (this.victoryQuote) {
+        const qPop = Math.min(1, Math.max(0, (this.now - this.victoryOpenTs) / 360))
+        drawVictoryPetSpeechBubble(ctx, W / 2, petCy - 72, this.victoryQuote, qPop)
+      }
 
       // 3. Title (24px bold, 16px clear gap below pet) + standalone light-green stamina refund pill (8px below)
       ctx.font = this.fDisp(24, 900)
