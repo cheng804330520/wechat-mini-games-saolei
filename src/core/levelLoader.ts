@@ -1,4 +1,4 @@
-import rawLevels300 from '@/data/levels_300.json'
+import rawLevels1000 from '@/data/levels_1000.json'
 import type { LevelData } from './types'
 
 interface RawLevelItem {
@@ -10,9 +10,9 @@ interface RawLevelItem {
   solution: [number, number][]
 }
 
-const rawList = (rawLevels300 as unknown as { levels: RawLevelItem[] }).levels
+const rawList = (rawLevels1000 as unknown as { levels: RawLevelItem[] }).levels
 
-export const TOTAL_LEVELS = rawList.length // 300
+export const TOTAL_LEVELS = rawList.length // 1000
 
 const allLevels: LevelData[] = rawList.map((item) => ({
   id: item.level,
@@ -26,6 +26,12 @@ const allLevels: LevelData[] = rawList.map((item) => ({
 }))
 
 export function getMainLevelSync(id: number): LevelData | null {
+  if (id > TOTAL_LEVELS) {
+    // Gracefully cycle master/legendary levels (801..1000) after clearing level 1000
+    const poolStart = Math.max(0, TOTAL_LEVELS - 200)
+    const idx = poolStart + ((id - 1) % (TOTAL_LEVELS - poolStart))
+    return allLevels[idx] || allLevels[TOTAL_LEVELS - 1]
+  }
   const clamped = Math.max(1, Math.min(TOTAL_LEVELS, id))
   return allLevels[clamped - 1] || allLevels[0]
 }

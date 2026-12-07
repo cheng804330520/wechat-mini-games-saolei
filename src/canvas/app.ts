@@ -46,6 +46,7 @@ import {
   evaluateTutorialCellTouch,
   shouldAutoAdvanceMarkStep
 } from '@/core/tutorialStepAdvanceFix'
+import { VictorySettlementGuard, type VictoryGuardHooks } from '@/core/victorySettlementGuard'
 import type { LevelData } from '@/core/types'
 import {
   getSeriesProgress,
@@ -197,6 +198,8 @@ export class MaomaoCanvasApp {
   private skinTabRects: TabRect[] = []
   private isDraggingSkinTabs = false
   private splashUntil = Date.now() + 1600
+  private victoryGuard = new VictorySettlementGuard()
+  private activeVictoryHooks: VictoryGuardHooks | null = null
 
   private hitRects: HitRect[] = []
   private particles: Particle[] = []
@@ -380,6 +383,12 @@ export class MaomaoCanvasApp {
     if (!this.bgmStarted) {
       this.bgmStarted = true
       healingAudio.playBgm(this.scene === 'home' ? 'home' : 'play')
+    }
+
+    // Tap anywhere during "太棒啦！" banner (>= 600ms) to immediately open Victory Modal
+    if (this.scene === 'game' && this.winGlowStart > 0 && !this.modal && this.activeVictoryHooks) {
+      this.victoryGuard.onTapDuringGreatBanner(this.activeVictoryHooks)
+      return
     }
 
     // Intercept horizontal swipe on Skin Shop category tab bar
@@ -618,11 +627,11 @@ export class MaomaoCanvasApp {
       }
 
       if (res.type === 'won') {
-        healingAudio.playSfx('win', true)
-        this.winGlowStart = this.now
-        this.cellSprites.forEach((s) => s.playLoop())
-        this.spawnConfetti(this.p.width, this.p.height)
         if (this.onboardingStep === 'STEP6_FREE_FINISH_TWO') {
+          healingAudio.playSfx('win', true)
+          this.winGlowStart = this.now
+          this.cellSprites.forEach((s) => s.playLoop())
+          this.spawnConfetti(this.p.width, this.p.height)
           setTimeout(() => {
             if (this.isReplayOnboarding) {
               this.isReplayOnboarding = false
@@ -647,25 +656,44 @@ export class MaomaoCanvasApp {
           }, 1100)
           return
         }
-        setTimeout(() => {
-          if (!this.level) return
-          const settle = this.player.onWin(this.level.id, this.isDaily, Math.floor(this.elapsedMs / 1000))
-          this.lastChestDisplay = settle.chestDisplay
-          this.lastFirstWinToday = settle.firstWinToday
-          this.claimedFirstWinAd = false
-          if (settle.overflowToast) {
-            this.showToast(settle.overflowToast, '', 3600)
-          } else if (settle.firstWinToday) {
-            this.spawnFlyCoins(this.p.width / 2, this.p.height * 0.45, 10)
-            this.showToast(`🌟 今日首胜 +${DAILY_FIRST_WIN_COINS} 金币已到账！`, '', 3400)
-          } else if (settle.chestOpened) {
-            this.spawnFlyCoins(this.p.width / 2, this.p.height * 0.45, 12)
-            this.showToast('5关宝箱已开启！+30金币 +1提示 已到账！', '', 3500)
-          } else if (settle.streakBonusStamina > 0) {
-            this.showToast(`3连胜达成！体力 +${settle.streakBonusStamina} 已到账！`)
-          }
-          this.modal = 'win'
-        }, 650)
+
+        const wonLevelId = this.level.id
+        const wonIsDaily = this.isDaily
+        const wonElapsedSec = Math.floor(this.elapsedMs / 1000)
+        const hooks: VictoryGuardHooks = {
+          onCommitProgress: () => {
+            const settle = this.player.onWin(wonLevelId, wonIsDaily, wonElapsedSec)
+            this.lastChestDisplay = settle.chestDisplay
+            this.lastFirstWinToday = settle.firstWinToday
+            this.claimedFirstWinAd = false
+            if (settle.overflowToast) {
+              this.showToast(settle.overflowToast, '', 3600)
+            } else if (settle.firstWinToday) {
+              this.spawnFlyCoins(this.p.width / 2, this.p.height * 0.45, 10)
+              this.showToast(`🌟 今日首胜 +${DAILY_FIRST_WIN_COINS} 金币已到账！`, '', 3400)
+            } else if (settle.chestOpened) {
+              this.spawnFlyCoins(this.p.width / 2, this.p.height * 0.45, 12)
+              this.showToast('5关宝箱已开启！+30金币 +1提示 已到账！', '', 3500)
+            } else if (settle.streakBonusStamina > 0) {
+              this.showToast(`3连胜达成！体力 +${settle.streakBonusStamina} 已到账！`)
+            }
+          },
+          onShowGreatBanner: () => {
+            healingAudio.playSfx('win', true)
+            this.winGlowStart = this.now
+            this.cellSprites.forEach((s) => s.playLoop())
+            this.spawnConfetti(this.p.width, this.p.height)
+          },
+          onHideGreatBanner: () => {
+            this.winGlowStart = 0
+          },
+          onOpenVictoryModal: () => {
+            this.modal = 'win'
+          },
+          isVictoryModalVisible: () => this.modal === 'win'
+        }
+        this.activeVictoryHooks = hooks
+        this.victoryGuard.triggerVictory(wonLevelId, hooks, 750)
       }
     } else if (res.type === 'revealed_err') {
       this.vibrate('heavy')
@@ -681,6 +709,8 @@ export class MaomaoCanvasApp {
   }
 
   private async startLevel(lvId: number, daily = false, forceReset = false, freeRestart = false) {
+    this.victoryGuard.reset()
+    this.activeVictoryHooks = null
     const saved = !daily && !forceReset ? this.player.data.savedRun : null
     const resuming = !!(saved && saved.levelId === lvId)
 
