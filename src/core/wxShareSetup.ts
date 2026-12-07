@@ -3,6 +3,8 @@
  * 严格合规：不包含任何诱导分享或强迫分享奖励，纯自然炫耀/求助转发。
  */
 
+import { branchAnalytics } from './branchAnalytics';
+
 declare const wx: any;
 
 export interface SharePayload {
@@ -118,6 +120,8 @@ export function initWeChatShareMenu(getProgress?: () => { level: number; streak:
  */
 export function shareVictoryToFriend(level: number, streak: number, timeStr?: string): void {
   const payload = buildVictorySharePayload(level, streak, timeStr);
+  const branchQuery = branchAnalytics.reportShareClickAndGetQuery(level);
+  payload.query = payload.query ? `${payload.query}&${branchQuery}` : branchQuery;
   if (typeof wx !== 'undefined' && typeof wx.shareAppMessage === 'function') {
     wx.shareAppMessage(payload);
     return;

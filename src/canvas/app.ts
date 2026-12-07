@@ -22,6 +22,7 @@ import { mountTransparentGameClubOver, setGameClubOverlayVisible } from '@/core/
 import { GameEngine } from '@/core/gameEngine'
 import { isRewardedAdAvailable } from '@/core/wxAdComplianceWrapper'
 import { wechatAd } from '@/core/wechatAdManager'
+import { branchAnalytics, type AdSceneKey } from '@/core/branchAnalytics'
 import { dualBgm } from '@/core/dualBgmPlayer'
 import { initWeChatShareMenu, shareVictoryToFriend } from '@/core/wxShareSetup'
 import {
@@ -286,6 +287,9 @@ export class MaomaoCanvasApp {
     preloadUiIcons()
     healingAudio.init(this.player.data.bgmOn, this.player.data.sfxOn, platform.isWechat)
     healingAudio.playBgm('home')
+    if (this.player.data.currentLevel >= 3) {
+      branchAnalytics.reportFeatureExpose('open_dex')
+    }
     this.now = Date.now()
     this.lastFrameTs = this.now
     this.nextGlanceTs = this.now + 2800
@@ -415,12 +419,28 @@ export class MaomaoCanvasApp {
     healingAudio.playSfx('coin')
   }
 
-  private runRewardedAd(_scene: string, onSuccess: () => void) {
+  private runRewardedAd(scene: string, onSuccess: () => void) {
     if (!isRewardedAdAvailable()) {
       this.showToast('当前暂未开放视频奖励')
       return
     }
+    const sceneMap: Record<string, AdSceneKey> = {
+      auto_x: 'auto_clear',
+      auto_clear: 'auto_clear',
+      '10x': 'victory_10x',
+      first_win_double: 'victory_10x',
+      victory_10x: 'victory_10x',
+      logic_hint: 'hint',
+      hint: 'hint',
+      find_cat: 'find',
+      find: 'find',
+      energy: 'stamina',
+      stamina: 'stamina',
+      revive: 'revive'
+    }
+    const adScene: AdSceneKey = sceneMap[scene] || 'stamina'
     wechatAd.showRewarded({
+      scene: adScene,
       onReward: () => {
         this.adOverlayText = ''
         onSuccess()
@@ -790,9 +810,11 @@ export class MaomaoCanvasApp {
               this.isReplayOnboarding = false
               this.onboardingStep = 'DONE'
               this.scene = 'home'
+              branchAnalytics.reportFeatureComplete('tutorial')
               this.showToast('教学重温完成！')
               return
             }
+            branchAnalytics.reportFeatureComplete('tutorial')
             this.startLevel(1, false, true).then(() => {
               // Step 7: pre-place 1 real pet in Level 1 as reference & spotlight its surrounding empty cells
               if (this.level && this.engine && this.level.solution.length > 0) {
@@ -816,6 +838,11 @@ export class MaomaoCanvasApp {
         const hooks: VictoryGuardHooks = {
           onCommitProgress: () => {
             consumeAutoXRoundOnWin()
+            if (wonIsDaily) {
+              branchAnalytics.reportFeatureComplete('daily_challenge')
+            } else {
+              branchAnalytics.reportLevelWin(wonLevelId)
+            }
             const settle = this.player.onWin(wonLevelId, wonIsDaily, wonElapsedSec)
             this.lastChestDisplay = settle.chestDisplay
             this.lastFirstWinToday = settle.firstWinToday
@@ -857,6 +884,8 @@ export class MaomaoCanvasApp {
           },
           onOpenVictoryModal: () => {
             this.modal = 'win'
+            branchAnalytics.reportShareExpose(wonLevelId)
+            branchAnalytics.reportAdExpose('victory_10x')
           },
           isVictoryModalVisible: () => this.modal === 'win'
         }
@@ -871,6 +900,10 @@ export class MaomaoCanvasApp {
       this.showToast('这里没有宠物哦！（红心 -1）')
       this.persistRunIfMain()
       if (this.engine.hearts <= 0) {
+        if (!this.isDaily && this.level) {
+          branchAnalytics.reportLevelFail(this.level.id)
+        }
+        branchAnalytics.reportAdExpose('revive')
         this.modal = 'revive'
       }
     }
@@ -938,6 +971,12 @@ export class MaomaoCanvasApp {
     this.cellBounce.clear()
     this.modal = ''
     this.scene = 'game'
+    if (!daily && lvId >= 1) {
+      branchAnalytics.reportLevelStart(lvId)
+      const inv = getPropInventory()
+      if (inv.logicHints <= 0) branchAnalytics.reportAdExpose('hint')
+      if (inv.findCats <= 0) branchAnalytics.reportAdExpose('find')
+    }
     this.guidedTrialTool = null
     if (!daily && lvId >= 1) {
       if (lvId === 3 && this.player.data.clearedCount < 3 && prepareGuidedUnlockTrial('logic_hint')) {
@@ -1428,6 +1467,7 @@ export class MaomaoCanvasApp {
         return
       }
       this.pendingNextLevel = null
+      branchAnalytics.reportAdExpose('stamina')
       this.modal = 'energy'
     })
 
@@ -1496,6 +1536,8 @@ export class MaomaoCanvasApp {
           ensureSkinsSubpackageLoaded('skins2')
           this.selectedShopPetId = this.player.data.equippedPet
           this.shopPreviewSprite.playLoop()
+          branchAnalytics.reportFeatureComplete('open_dex')
+          branchAnalytics.reportFeatureExpose('buy_pet')
           this.modal = 'skins'
         },
         unlockable > 0 ? String(unlockable) : undefined
@@ -1507,6 +1549,7 @@ export class MaomaoCanvasApp {
         '添加桌面',
         () => {
           checkShortcutEligibility(undefined, () => {})
+          branchAnalytics.reportFeatureExpose('add_desktop')
           this.modal = 'desktopReward'
         },
         shortcutState.eligible && !shortcutState.claimed ? '!' : undefined
@@ -1520,13 +1563,18 @@ export class MaomaoCanvasApp {
         sideY,
         'icon_checkin',
         '签到',
-        () => { this.modal = 'checkin' },
+        () => {
+          branchAnalytics.reportFeatureExpose('checkin')
+          this.modal = 'checkin'
+        },
         this.player.canCheckin() ? '!' : undefined
       )
       drawCloudCapsule(W - 82, sideY + 80, 'icon_daily', '每日挑战', () => {
+        branchAnalytics.reportFeatureExpose('daily_challenge')
         this.modal = 'dailyIntro'
       })
       drawCloudCapsule(W - 82, sideY + 160, 'icon_tutorial', '玩法教学', () => {
+        branchAnalytics.reportFeatureExpose('tutorial')
         this.startOnboardingBoard(true)
       })
     } else {
@@ -1807,6 +1855,7 @@ export class MaomaoCanvasApp {
       ctx.restore()
       this.addHit('btn_auto_x', barX, barY, barW, barH, () => {
         healingAudio.playSfx('click')
+        branchAnalytics.reportAdExpose('auto_clear')
         this.modal = 'autoXModal'
       })
     }
@@ -2993,6 +3042,7 @@ export class MaomaoCanvasApp {
       this.addHit('buy_ok', cx + 24, cy + 224, cw - 48, 44, () => {
         if (this.player.buyOrEquipPet(sk.id, sk.price)) {
           healingAudio.playSfx('coin')
+          branchAnalytics.reportFeatureComplete('buy_pet')
           this.showToast(`已解锁并装备「${sk.name}」！`)
           this.pendingBuySkin = null
           this.modal = 'skins'
@@ -3154,6 +3204,7 @@ export class MaomaoCanvasApp {
         if (!canClaim) return
         const res = this.player.doDailyCheckin()
         if (res.claimed) {
+          branchAnalytics.reportFeatureComplete('checkin')
           this.spawnFlyCoins(W / 2, cy + ch - 80, 12)
           this.showToast(res.overflowToast || `签到成功！获得 ${res.label}`, '', 3400)
         }
@@ -3791,6 +3842,7 @@ export class MaomaoCanvasApp {
             }
           }
           if (ok) {
+            branchAnalytics.reportFeatureComplete('add_desktop')
             this.player.addCoins(SHORTCUT_REWARD_V2.coins)
             grantPropsWithCap({ logicHints: SHORTCUT_REWARD_V2.logicHints, findCats: SHORTCUT_REWARD_V2.findCats })
             this.spawnFlyCoins(W / 2, btnY, 12)
