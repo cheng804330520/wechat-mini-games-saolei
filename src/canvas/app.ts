@@ -77,6 +77,10 @@ import { drawPolishedRuleBar } from '@/core/ruleBarRenderer'
 import { drawComboBadge, floatingText } from '@/core/floatingTextSystem'
 import { drawHomeCtaButton } from '@/core/homeCtaButtonRenderer'
 import { drawVictoryPetSpeechBubble, pickVictoryPetQuote } from '@/core/petVictoryQuotes'
+import { drawPolishedHomeTopHud, drawSettingsButton, preloadSettingsIcon } from '@/core/topHudRenderer'
+import { drawPolishedInGameStatusBar } from '@/core/inGameStatusBarRenderer'
+import { drawPolishedSettingsModal } from '@/core/settingsModalRenderer'
+import { drawPolishedAutoClearModal } from '@/core/autoClearModalRenderer'
 import {
   checkNewUnlockForLevel,
   isFeatureUnlocked,
@@ -289,6 +293,7 @@ export class MaomaoCanvasApp {
     this.selectedShopPetId = this.player.data.equippedPet
     this.shopPreviewSprite.playLoop()
     preloadUiIcons()
+    preloadSettingsIcon()
     healingAudio.init(this.player.data.bgmOn, this.player.data.sfxOn, platform.isWechat)
     healingAudio.playBgm('home')
     if (this.player.data.currentLevel >= 3) {
@@ -1442,40 +1447,36 @@ export class MaomaoCanvasApp {
     const top = this.p.safeTop
 
     // Top bar: Settings Gear + Coins + Stamina (zero Emoji!)
-    this.drawPillBg(14, top, 34, 32)
-    drawGearIcon(ctx, 31, top + 16, 8)
-    this.addHit('home_settings', 14, top, 34, 32, () => { this.modal = 'settings' })
-
-    this.drawPillBg(54, top, 86, 34)
-    drawUiIcon(ctx, 'coin', 70, top + 17, 22)
-    ctx.fillStyle = '#4E342E'
-    ctx.font = this.fDisp(16, 800)
-    ctx.textAlign = 'left'
-    ctx.textBaseline = 'middle'
-    ctx.fillText(String(this.player.data.coins), 84, top + 17)
-
-    this.drawPillBg(146, top, 102, 34)
-    drawUiIcon(ctx, 'energy', 162, top + 17, 22)
-    ctx.fillStyle = '#4E342E'
-    ctx.font = this.fDisp(16, 800)
-    ctx.fillText(`${this.player.data.stamina}/${MAX_STAMINA}`, 174, top + 17)
-    ctx.fillStyle = '#52D938'
-    ctx.beginPath()
-    ctx.arc(235, top + 17, 9, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.fillStyle = '#FFFFFF'
-    ctx.font = this.fDisp(14, 900)
-    ctx.textAlign = 'center'
-    ctx.fillText('+', 235, top + 17.5)
-    this.addHit('energy_top', 146, top, 102, 34, () => {
-      if (syncAndGetStamina().current >= MAX_STAMINA) {
-        this.showToast(`体力已满（${MAX_STAMINA}/${MAX_STAMINA}），无需补充哦~`)
-        return
-      }
-      this.pendingNextLevel = null
-      branchAnalytics.reportAdExpose('stamina')
-      this.modal = 'energy'
+    // Polished Home Top HUD (v1.3.1: 38x38 3D settings gear + compact 3D coin/stamina pills)
+    const homeHud = drawPolishedHomeTopHud(ctx, {
+      leftX: 12,
+      centerY: top + 18,
+      maxRightX: W - 154,
+      coins: this.player.data.coins,
+      stamina: this.player.data.stamina,
+      maxStamina: MAX_STAMINA,
+      drawCoinIcon: (c, ix, iy, sz) => drawUiIcon(c, 'coin', ix, iy, sz),
+      drawEnergyIcon: (c, ix, iy, sz) => drawUiIcon(c, 'energy', ix, iy, sz)
     })
+    this.addHit('home_settings', homeHud.settings.x, homeHud.settings.y, homeHud.settings.w, homeHud.settings.h, () => {
+      this.modal = 'settings'
+    })
+    this.addHit(
+      'energy_top',
+      homeHud.staminaPlus.x,
+      homeHud.staminaPlus.y,
+      homeHud.staminaPlus.w,
+      homeHud.staminaPlus.h,
+      () => {
+        if (syncAndGetStamina().current >= MAX_STAMINA) {
+          this.showToast(`体力已满（${MAX_STAMINA}/${MAX_STAMINA}），无需补充哦~`)
+          return
+        }
+        this.pendingNextLevel = null
+        branchAnalytics.reportAdExpose('stamina')
+        this.modal = 'energy'
+      }
+    )
 
     // Quick mute/volume toggle removed from Home topbar (>= 154px right safe-zone for WeChat capsule + recommended badge; audio toggles are in Settings)
 
@@ -1720,9 +1721,8 @@ export class MaomaoCanvasApp {
         this.modal = 'exitConfirm'
       })
 
-      this.drawPillBg(52, top, 34, 34)
-      drawGearIcon(ctx, 69, top + 17, 8)
-      this.addHit('game_pause', 52, top, 34, 34, () => {
+      const pauseHit = drawSettingsButton(ctx, 69, top + 17, 36)
+      this.addHit('game_pause', pauseHit.x, pauseHit.y, pauseHit.w, pauseHit.h, () => {
         healingAudio.playSfx('click')
         this.modal = 'pause'
       })
@@ -1731,32 +1731,33 @@ export class MaomaoCanvasApp {
       const lvW = Math.min(92, Math.max(72, W - 204 - 92))
       this.drawPillText(92, top, lvW, 34, title, 'rgba(255,255,255,0.96)', '#4E342E', 15)
 
-      // Row 2: centered 4 compact pills [ ❤️❤️ ] [ 🐾 剩余: X ] [ ⏱ 00:00 ] [ ? 规则 ]
+      // Row 2: Polished In-Game Status Bar (v1.3.1: 34px tall hearts / remaining / timer / ? rules)
       const subY = top + 42
       const sec = Math.floor(this.elapsedMs / 1000)
       const m = String(Math.floor(sec / 60)).padStart(2, '0')
       const s = String(sec % 60).padStart(2, '0')
       const remaining = Math.max(0, this.level.size - this.engine.getFoundCount())
-      const wHeart = 52
-      const wRem = 96
-      const wTime = 78
-      const wRule = 58
-      const g2 = 6
-      const row2W = wHeart + wRem + wTime + wRule + g2 * 3
-      const r2x = Math.round((W - row2W) / 2)
-
-      this.drawPillBg(r2x, subY, wHeart, 28)
-      drawHeartIcon(ctx, r2x + 16, subY + 14, 6.5, this.engine.hearts >= 1)
-      drawHeartIcon(ctx, r2x + 36, subY + 14, 6.5, this.engine.hearts >= 2)
-
-      this.drawPillText(r2x + wHeart + g2, subY, wRem, 28, `剩余:${remaining}`, 'rgba(255,255,255,0.94)', '#4E342E', 13.5)
-      this.drawPillText(r2x + wHeart + wRem + g2 * 2, subY, wTime, 28, `⏱ ${m}:${s}`, 'rgba(255,255,255,0.92)', '#795548', 13.5)
-      const ruleX = r2x + wHeart + wRem + wTime + g2 * 3
-      this.drawPillText(ruleX, subY, wRule, 28, '? 规则', 'rgba(255,255,255,0.94)', '#0284C7', 13.5)
-      this.addHit('top_help', ruleX, subY, wRule, 28, () => {
-        healingAudio.playSfx('click')
-        this.modal = 'guide'
+      const statusBar = drawPolishedInGameStatusBar(ctx, {
+        x: 12,
+        centerY: subY + 17,
+        width: W - 24,
+        lives: this.engine.hearts,
+        maxLives: 2,
+        remainingPets: remaining,
+        timeText: `${m}:${s}`,
+        petAvatar: this.assets.getThumb(this.player.data.equippedPet) || null
       })
+      this.addHit(
+        'top_help',
+        statusBar.rulesBtn.x,
+        statusBar.rulesBtn.y,
+        statusBar.rulesBtn.w,
+        statusBar.rulesBtn.h,
+        () => {
+          healingAudio.playSfx('click')
+          this.modal = 'guide'
+        }
+      )
     }
 
     const subY = top + 42
@@ -2687,6 +2688,127 @@ export class MaomaoCanvasApp {
 
   private renderModal(W: number, H: number) {
     const ctx = this.p.ctx
+
+    // v1.3.1 Polished Settings & Pause Modal (self-contained backdrop + card)
+    const activeModal: string = this.modal
+    if (activeModal === 'settings' || activeModal === 'pause') {
+      const isHomeMode = activeModal === 'settings'
+      const fxMode = getJuiceFxMode()
+      const hb = drawPolishedSettingsModal(ctx, {
+        mode: isHomeMode ? 'home' : 'ingame',
+        canvasW: W,
+        canvasH: H,
+        bgmOn: this.player.data.bgmOn,
+        sfxOn: this.player.data.sfxOn,
+        hapticOn: this.player.data.vibrateOn,
+        patternOn: this.player.data.colorblind,
+        effectStyleName: JUICE_FX_LABELS[fxMode] || '彩虹冲击波'
+      })
+      this.addHit('modal_close', hb.close.x, hb.close.y, hb.close.w, hb.close.h, () => {
+        this.modal = ''
+      })
+      if (isHomeMode) {
+        this.addHit('settings_title_secret', hb.title.x, hb.title.y, hb.title.w, hb.title.h, () => {
+          if (this.devTapDetector.onTap()) {
+            this.vibrate('heavy')
+            this.modal = 'devMenu'
+          }
+        })
+      }
+      this.addHit('set_bgm', hb.bgm.x, hb.bgm.y, hb.bgm.w, hb.bgm.h, () => {
+        this.player.data.bgmOn = !this.player.data.bgmOn
+        healingAudio.setBgmEnabled(this.player.data.bgmOn)
+        this.player.save()
+      })
+      this.addHit('set_sfx', hb.sfx.x, hb.sfx.y, hb.sfx.w, hb.sfx.h, () => {
+        this.player.data.sfxOn = !this.player.data.sfxOn
+        healingAudio.setSfxEnabled(this.player.data.sfxOn)
+        this.player.save()
+      })
+      this.addHit('set_haptic', hb.haptic.x, hb.haptic.y, hb.haptic.w, hb.haptic.h, () => {
+        this.player.data.vibrateOn = !this.player.data.vibrateOn
+        setVibrationEnabled(this.player.data.vibrateOn)
+        this.player.save()
+      })
+      if (hb.pattern) {
+        this.addHit('set_pattern', hb.pattern.x, hb.pattern.y, hb.pattern.w, hb.pattern.h, () => {
+          this.player.data.colorblind = !this.player.data.colorblind
+          this.player.save()
+        })
+      }
+      this.addHit('set_fx', hb.effectStyle.x, hb.effectStyle.y, hb.effectStyle.w, hb.effectStyle.h, () => {
+        const nextFx: JuiceFxMode = fxMode === 'rainbow' ? 'candy' : 'rainbow'
+        setJuiceFxMode(nextFx)
+        this.juiceFx.setMode(nextFx)
+        this.showToast(`已切换为「${JUICE_FX_LABELS[nextFx]}」`)
+      })
+      if (hb.tutorial) {
+        this.addHit('set_tutorial', hb.tutorial.x, hb.tutorial.y, hb.tutorial.w, hb.tutorial.h, () => {
+          this.modal = ''
+          branchAnalytics.reportFeatureExpose('tutorial')
+          this.startOnboardingBoard(true)
+        })
+      }
+      if (hb.resume) {
+        this.addHit('pause_resume', hb.resume.x, hb.resume.y, hb.resume.w, hb.resume.h, () => {
+          this.modal = ''
+        })
+      }
+      if (hb.backHome) {
+        this.addHit('pause_home', hb.backHome.x, hb.backHome.y, hb.backHome.w, hb.backHome.h, () => {
+          this.persistRunIfMain()
+          floatingText.clearAll()
+          this.scene = 'home'
+          this.modal = ''
+          healingAudio.playBgm('home')
+        })
+      }
+      return
+    }
+
+    // v1.3.1 Polished Auto-Clear Privilege Modal (self-contained backdrop + card)
+    if (activeModal === 'autoXModal') {
+      const ax = getAutoXStatus()
+      const hb = drawPolishedAutoClearModal(ctx, {
+        canvasW: W,
+        canvasH: H,
+        remainingGames: ax.remainingRounds,
+        canDailyFreeTrial: ax.canUseDailyFreeTrial,
+        coinCost: AUTO_X_COIN_COST,
+        drawEnergyIcon: (c, ix, iy, sz) => drawUiIcon(c, 'energy', ix, iy, sz),
+        drawCoinIcon: (c, ix, iy, sz) => drawUiIcon(c, 'coin', ix, iy, sz)
+      })
+      this.addHit('modal_close', hb.close.x, hb.close.y, hb.close.w, hb.close.h, () => {
+        this.modal = ''
+      })
+      this.addHit('autox_ad', hb.watchAd.x, hb.watchAd.y, hb.watchAd.w, hb.watchAd.h, () => {
+        this.runRewardedAd('auto_clear', () => {
+          const left = grantAutoXRounds(AUTO_X_ROUNDS_PER_UNLOCK)
+          this.modal = ''
+          this.showToast(`已开启 ${AUTO_X_ROUNDS_PER_UNLOCK} 局自动清格（当前共 ${left} 局）！`, '', 3200)
+        })
+      })
+      if (hb.freeTrial) {
+        this.addHit('autox_trial', hb.freeTrial.x, hb.freeTrial.y, hb.freeTrial.w, hb.freeTrial.h, () => {
+          if (activateDailyFreeTrial()) {
+            this.modal = ''
+            this.showToast('已开启今日免费试用 1 局自动清格！', '', 3000)
+          }
+        })
+      }
+      this.addHit('autox_coin', hb.buyCoin.x, hb.buyCoin.y, hb.buyCoin.w, hb.buyCoin.h, () => {
+        if (this.player.data.coins < AUTO_X_COIN_COST) {
+          this.showToast(`金币不足（需要 ${AUTO_X_COIN_COST} 金币）`)
+          return
+        }
+        this.player.addCoins(-AUTO_X_COIN_COST)
+        const left = grantAutoXRounds(AUTO_X_ROUNDS_PER_UNLOCK)
+        this.modal = ''
+        this.showToast(`已开启 ${AUTO_X_ROUNDS_PER_UNLOCK} 局自动清格（当前共 ${left} 局）！`, '', 3200)
+      })
+      return
+    }
+
     ctx.fillStyle = 'rgba(15, 23, 42, 0.62)'
     ctx.fillRect(0, 0, W, H)
 
