@@ -262,6 +262,7 @@ export class MaomaoCanvasApp {
   private juiceFx = new CinematicJuiceFxEngine()
   private comboBadgeCount = 0
   private comboBadgeUntil = 0
+  private devUnlimitedProps = false
   private homePetAnim = new PetRarity60FpsAnimator()
   private victoryPetAnim = new PetRarity60FpsAnimator()
   private waveFlashCells = new Map<string, number>()
@@ -2129,14 +2130,19 @@ export class MaomaoCanvasApp {
     // Left: 💡 思路 (2/2 cap + unlimited ad / 30-coin fallback)
     const canLogicHint = this.guidedTrialTool === 'logic_hint' || isFeatureUnlocked('logic_hint', maxLv)
     if (canLogicHint) {
-      const logicLbl =
-        propInv.logicHints > 0
+      const logicLbl = this.devUnlimitedProps
+        ? '思路(∞)'
+        : propInv.logicHints > 0
           ? `思路 ${propInv.logicHints}/${MAX_PROP_SLOT_CAP}`
           : adOk
             ? '思路(广告)'
             : `思路(${LOGIC_HINT_COIN_COST}币)`
       drawToolPropCard('tool_logic_hint', dockX, 'icon_tool_hint', logicLbl, 'default', () => {
         if (!this.engine || !this.level) return
+        if (this.devUnlimitedProps) {
+          runLogicHintNow()
+          return
+        }
         if (consumeLogicHint()) {
           runLogicHintNow()
           return
@@ -2157,15 +2163,21 @@ export class MaomaoCanvasApp {
     // Middle: 🔍 查找 (magnifying glass icon + 2/2 cap + unlimited ad / 50-coin fallback)
     const canFindCat = isFreeStep6 || this.guidedTrialTool === 'find_cat' || isFeatureUnlocked('find_cat', maxLv)
     if (canFindCat) {
-      const findLbl = isFreeStep6
-        ? '免费查找'
-        : propInv.findCats > 0
-          ? `查找 ${propInv.findCats}/${MAX_PROP_SLOT_CAP}`
-          : adOk
-            ? '查找(广告)'
-            : `查找(${FIND_CAT_COIN_COST}币)`
+      const findLbl = this.devUnlimitedProps
+        ? '查找(∞)'
+        : isFreeStep6
+          ? '免费查找'
+          : propInv.findCats > 0
+            ? `查找 ${propInv.findCats}/${MAX_PROP_SLOT_CAP}`
+            : adOk
+              ? '查找(广告)'
+              : `查找(${FIND_CAT_COIN_COST}币)`
       drawToolPropCard('tool_hint', dockX + tbW + dockGap, 'magnifier', findLbl, 'hint', () => {
         if (!this.engine) return
+        if (this.devUnlimitedProps) {
+          this.triggerDirectHint()
+          return
+        }
         if (isFreeStep6) {
           this.triggerDirectHint()
           return
@@ -2655,7 +2667,9 @@ export class MaomaoCanvasApp {
                 ? 260
                 : this.modal === 'autoXModal' || this.modal === 'featureUnlock'
                   ? 316
-                  : 330
+                  : this.modal === 'devMenu'
+                    ? 376
+                    : 330
     const cx = (W - cw) / 2
     const cy = (H - ch) / 2
     this.roundRect(cx, cy, cw, ch, 22)
@@ -3953,6 +3967,20 @@ export class MaomaoCanvasApp {
         this.modal = ''
         this.showToast('存档已重置，进入第 0 关教学')
         this.startOnboardingBoard(false)
+      })
+      this.drawPillText(
+        cx + 24,
+        cy + 314,
+        cw - 48,
+        42,
+        `测试无限道具：${this.devUnlimitedProps ? '开' : '关'}`,
+        this.devUnlimitedProps ? '#22C55E' : '#E2E8F0',
+        this.devUnlimitedProps ? '#FFFFFF' : '#475569',
+        15
+      )
+      this.addHit('dev_unlimited_props', cx + 24, cy + 314, cw - 48, 42, () => {
+        this.devUnlimitedProps = !this.devUnlimitedProps
+        this.showToast(this.devUnlimitedProps ? '已开启测试无限道具（思路/查找无限）' : '已关闭测试无限道具，恢复正常规则')
       })
     } else if (this.modal === 'featureUnlock' && this.activeUnlockCard) {
       const uc = this.activeUnlockCard
