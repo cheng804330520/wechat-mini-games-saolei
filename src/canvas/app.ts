@@ -82,6 +82,12 @@ import { drawPolishedInGameStatusBar } from '@/core/inGameStatusBarRenderer'
 import { drawPolishedSettingsModal } from '@/core/settingsModalRenderer'
 import { drawPolishedAutoClearModal } from '@/core/autoClearModalRenderer'
 import {
+  drawThemedBackground,
+  drawThemePreviewModal,
+  drawThemeSwatchRow,
+  HOME_THEMES
+} from '@/core/homeThemeSystem'
+import {
   checkNewUnlockForLevel,
   isFeatureUnlocked,
   type FeatureUnlockDef
@@ -272,6 +278,7 @@ export class MaomaoCanvasApp {
   private devUnlimitedProps = false
   private victoryQuote = ''
   private victoryOpenTs = 0
+  private previewThemeIndex: number | null = null
   private homePetAnim = new PetRarity60FpsAnimator()
   private victoryPetAnim = new PetRarity60FpsAnimator()
   private waveFlashCells = new Map<string, number>()
@@ -1230,9 +1237,11 @@ export class MaomaoCanvasApp {
         !this.adOverlayText
     )
 
-    const bgColor = BG_THEMES.find((t) => t.id === this.player.data.bgTheme)?.color || '#EEF9F2'
-    ctx.fillStyle = bgColor
-    ctx.fillRect(0, 0, W, H)
+    const curThemeIdx = Math.max(
+      0,
+      BG_THEMES.findIndex((t) => t.id === this.player.data.bgTheme)
+    )
+    drawThemedBackground(ctx, 0, 0, W, H, curThemeIdx, 1.0)
 
     // Launch Splash Screen (1.6s): 3D Logo (top ~21%) + warm orange-gold 16px bar (bottom ~27%) + "健康游戏忠告"
     if (this.now < this.splashUntil) {
@@ -3146,21 +3155,52 @@ export class MaomaoCanvasApp {
       ctx.font = this.fBody(13, 700)
       ctx.textAlign = 'left'
       ctx.fillText('主界面底色', cx + 16, footY + 68)
-      BG_THEMES.forEach((t, i) => {
-        const dx = cx + 104 + i * 42
-        const dy = footY + 68
-        ctx.fillStyle = t.color
-        ctx.beginPath()
-        ctx.arc(dx, dy, 13, 0, Math.PI * 2)
-        ctx.fill()
-        ctx.strokeStyle = this.player.data.bgTheme === t.id ? '#52D938' : '#CBD5E1'
-        ctx.lineWidth = 2.5
-        ctx.stroke()
-        this.addHit(`theme_${t.id}`, dx - 15, dy - 15, 30, 30, () => {
-          this.player.data.bgTheme = t.id
-          this.player.save()
+      const activeThemeIdx = Math.max(
+        0,
+        BG_THEMES.findIndex((t) => t.id === this.player.data.bgTheme)
+      )
+      const swatchHits = drawThemeSwatchRow(ctx, cx + 100, footY + 68, activeThemeIdx)
+      swatchHits.forEach((sh, idx) => {
+        this.addHit(`theme_${idx}`, sh.x, sh.y, sh.w, sh.h, () => {
+          healingAudio.playSfx('click')
+          this.previewThemeIndex = idx
         })
       })
+      if (this.previewThemeIndex !== null) {
+        const pvIdx = this.previewThemeIndex
+        this.hitRects = []
+        const pvHb = drawThemePreviewModal(ctx, {
+          canvasW: W,
+          canvasH: H,
+          previewThemeIndex: pvIdx,
+          activeThemeIndex: activeThemeIdx,
+          petAvatar: this.assets.getThumb(this.player.data.equippedPet) || null
+        })
+        this.addHit('theme_prev', pvHb.prevTheme.x, pvHb.prevTheme.y, pvHb.prevTheme.w, pvHb.prevTheme.h, () => {
+          healingAudio.playSfx('click')
+          this.previewThemeIndex = (pvIdx - 1 + HOME_THEMES.length) % HOME_THEMES.length
+        })
+        this.addHit('theme_next', pvHb.nextTheme.x, pvHb.nextTheme.y, pvHb.nextTheme.w, pvHb.nextTheme.h, () => {
+          healingAudio.playSfx('click')
+          this.previewThemeIndex = (pvIdx + 1) % HOME_THEMES.length
+        })
+        this.addHit('theme_apply', pvHb.apply.x, pvHb.apply.y, pvHb.apply.w, pvHb.apply.h, () => {
+          const targetBg = BG_THEMES[pvIdx] || BG_THEMES[0]
+          this.player.data.bgTheme = targetBg.id
+          this.player.save()
+          healingAudio.playSfx('click')
+          this.previewThemeIndex = null
+          this.showToast(`已切换主题「${HOME_THEMES[pvIdx]?.name || targetBg.name}」`)
+        })
+        this.addHit('theme_cancel', pvHb.cancel.x, pvHb.cancel.y, pvHb.cancel.w, pvHb.cancel.h, () => {
+          healingAudio.playSfx('click')
+          this.previewThemeIndex = null
+        })
+        this.addHit('theme_close', pvHb.close.x, pvHb.close.y, pvHb.close.w, pvHb.close.h, () => {
+          healingAudio.playSfx('click')
+          this.previewThemeIndex = null
+        })
+      }
     } else if (this.modal === 'buyConfirm' && this.pendingBuySkin) {
       const sk = this.pendingBuySkin
       ctx.font = '800 18px sans-serif'
