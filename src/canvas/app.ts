@@ -70,6 +70,8 @@ import { getDailyLevel, getLevelById, getMainLevelSync, TOTAL_LEVELS } from '@/c
 import { computeBoardTilePetTransform } from '@/core/petAliveAnimator'
 import { PetRarity60FpsAnimator, type PetRarity } from '@/core/petRarity60fpsAnimator'
 import { drawUiIcon, preloadUiIcons } from '@/core/uiIconRegistry'
+import { drawPolishedRuleBar } from '@/core/ruleBarRenderer'
+import { drawComboBadge, floatingText } from '@/core/floatingTextSystem'
 import {
   checkNewUnlockForLevel,
   isFeatureUnlocked,
@@ -256,7 +258,7 @@ export class MaomaoCanvasApp {
   private victoryGuard = new VictorySettlementGuard()
   private activeVictoryHooks: VictoryGuardHooks | null = null
   private juiceFx = new CinematicJuiceFxEngine()
-  private comboBadgeText = ''
+  private comboBadgeCount = 0
   private comboBadgeUntil = 0
   private homePetAnim = new PetRarity60FpsAnimator()
   private victoryPetAnim = new PetRarity60FpsAnimator()
@@ -749,12 +751,18 @@ export class MaomaoCanvasApp {
           },
           onComboUpdate: (cb) => {
             if (cb >= 2) {
-              this.comboBadgeText = cb >= 3 ? `🔥 ${cb} 连秒破！×${cb}` : `✨ ${cb} 连发现！`
+              this.comboBadgeCount = cb
               this.comboBadgeUntil = this.now + 1800
             }
           },
           onHaptic: (strength) => this.vibrate(strength)
         })
+        const cellCx = this.boardRect.x + (c + 0.5) * (this.boardRect.cellSize + this.boardRect.gap)
+        const cellCy = this.boardRect.y + (r + 0.5) * (this.boardRect.cellSize + this.boardRect.gap)
+        floatingText.spawnChip(cellCx, cellCy, '超棒!', 'praise')
+        if (autoXActive && targets.length > 0) {
+          floatingText.spawnChip(cellCx, cellCy - 24, `清格 +${targets.length}`, 'clear')
+        }
       }
       this.persistRunIfMain()
 
@@ -821,6 +829,9 @@ export class MaomaoCanvasApp {
           onShowGreatBanner: () => {
             healingAudio.playSfx('win', true)
             this.winGlowStart = this.now
+            this.toastText = ''
+            this.toastUntil = 0
+            floatingText.triggerVictoryBanner('太棒啦!')
             this.cellSprites.forEach((s) => s.playLoop())
             this.spawnConfetti(this.p.width, this.p.height)
             if (this.level) {
@@ -865,7 +876,9 @@ export class MaomaoCanvasApp {
     this.juiceFx.reset()
     this.cellRevealedAt.clear()
     this.activeLogicHint = null
+    this.comboBadgeCount = 0
     this.comboBadgeUntil = 0
+    floatingText.clearAll()
     const saved = !daily && !forceReset ? this.player.data.savedRun : null
     const resuming = !!(saved && saved.levelId === lvId && saved.levelsVersion === CURRENT_LEVELS_VERSION)
 
@@ -1293,25 +1306,9 @@ export class MaomaoCanvasApp {
       if (pt.life >= pt.maxLife) this.particles.splice(i, 1)
     }
 
-    // Win celebration banner (Chinese display font + white outline + warm orange-gold gradient)
-    if (this.scene === 'game' && this.winGlowStart > 0 && !this.modal) {
-      const t = Math.min(1, (this.now - this.winGlowStart) / 280)
-      ctx.save()
-      ctx.translate(W / 2, H * 0.44)
-      ctx.scale(0.55 + 0.55 * t, 0.55 + 0.55 * t)
-      ctx.font = this.fDisp(46, 900)
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      ctx.lineWidth = 9
-      ctx.lineJoin = 'round'
-      ctx.strokeStyle = '#FFFFFF'
-      ctx.strokeText('太棒啦！', 0, 0)
-      const gWin = ctx.createLinearGradient(0, -24, 0, 24)
-      gWin.addColorStop(0, '#FFD43B')
-      gWin.addColorStop(1, '#FF6B1A')
-      ctx.fillStyle = gWin
-      ctx.fillText('太棒啦！', 0, 0)
-      ctx.restore()
+    // Floating chips & polished victory banner (above confetti, below modals)
+    if (this.scene === 'game' && !this.modal) {
+      floatingText.render(ctx, W, H, this.now)
     }
 
     // 6x6+ milestone 1.2s banner OR Level 2-3 gentle 3s tip
@@ -1526,18 +1523,6 @@ export class MaomaoCanvasApp {
       drawCloudCapsule(W - 82, sideY + 160, 'icon_tutorial', '玩法教学', () => {
         this.startOnboardingBoard(true)
       })
-
-      // Center streak badge -> v1.0.9 merged stamina-refund + streak progress pill
-      this.drawPillText(
-        W / 2 - 134,
-        top + 44,
-        268,
-        26,
-        `⚡ 通关退体力 · 连胜 ${this.player.data.winStreak % 3}/3 送 20币+1思路`,
-        'rgba(255,255,255,0.92)',
-        '#C24D00',
-        12
-      )
     } else {
       setGameClubOverlayVisible(false)
     }
@@ -1721,10 +1706,10 @@ export class MaomaoCanvasApp {
 
     const subY = top + 42
 
-    // Compute tight board tray + rule banner (Lv 1-4 only; Lv 5+ & daily hide banner to give board more room)
+    // Compute tight board tray + full-level polished rule banner (all main levels + daily challenge)
     const maxLv = Math.max(this.player.data.currentLevel, this.player.data.clearedCount + 1)
     const showAutoX = this.level.id !== 0 && this.onboardingStep === 'DONE' && isFeatureUnlocked('auto_clear_x', maxLv)
-    const showRuleBanner = !this.isDaily && this.level.id >= 1 && this.level.id <= 4 && this.onboardingStep === 'DONE'
+    const showRuleBanner = this.level.id !== 0 && this.onboardingStep === 'DONE'
     const dockReserve = showAutoX ? 152 : 104
     const cardH = showRuleBanner ? 44 : 0
     const topStart = subY + 34
@@ -1820,81 +1805,16 @@ export class MaomaoCanvasApp {
       })
     }
 
-    // Unified Cream-White Candy Rule Banner (.ingame-rule-banner), Lv 1-4 only (Lv 5+ hidden; ? rule button stays)
+    // Polished Frosted Rule Bar (v1.2.1 standard renderer, shown on all main levels + daily)
     if (showRuleBanner) {
       const bw = Math.min(W - 24, 356)
       const bx = (W - bw) / 2
-      // 3D bottom lip
-      this.roundRect(bx, ruleY + 4, bw, cardH, 18)
-      ctx.fillStyle = '#BDD5EC'
-      ctx.fill()
-      // Card body
-      this.roundRect(bx, ruleY, bw, cardH, 18)
-      const gRule = ctx.createLinearGradient(bx, ruleY, bx, ruleY + cardH)
-      gRule.addColorStop(0, '#FFFFFF')
-      gRule.addColorStop(1, '#F7FBFF')
-      ctx.fillStyle = gRule
-      ctx.fill()
-      ctx.strokeStyle = '#CFE3F5'
-      ctx.lineWidth = 2.5
-      ctx.stroke()
-
-      const ruleSpecs = [
-        { label: '每色块1只', mode: 'region' },
-        { label: '每行每列1只', mode: 'line' },
-        { label: '周围8格不碰', mode: 'adj' }
-      ]
-      const colW = bw / 3
-      ruleSpecs.forEach((spec, idx) => {
-        const slotX = bx + colW * idx
-        // Mini 3x3 grid icon (22x22px) on left of label so 375px screen never clips "1"
-        const gx = slotX + 5
-        const gy = ruleY + (cardH - 22) / 2
-        const cs = 6.5
-        const gp = 1.25
-        for (let rr = 0; rr < 3; rr++) {
-          for (let cc = 0; cc < 3; cc++) {
-            const cx = gx + cc * (cs + gp)
-            const cy = gy + rr * (cs + gp)
-            let fill = '#E2ECE7'
-            let isPet = false
-            let isX = false
-            if (spec.mode === 'region') {
-              fill = rr === 0 || (rr === 1 && cc === 0) ? '#52D938' : '#FFE02E'
-              if (rr === 0 && cc === 0) isPet = true
-              else if (rr === 0 || (rr === 1 && cc === 0)) isX = true
-            } else if (spec.mode === 'line') {
-              fill = rr === 1 || cc === 1 ? '#2EB8FF' : '#E8F4FD'
-              if (rr === 1 && cc === 1) isPet = true
-              else if (rr === 1 || cc === 1) isX = true
-            } else {
-              fill = rr === 1 && cc === 1 ? '#FF7A1A' : '#FFE4CC'
-              if (rr === 1 && cc === 1) isPet = true
-              else isX = true
-            }
-            ctx.fillStyle = fill
-            ctx.fillRect(cx, cy, cs, cs)
-            if (isPet) {
-              const pImg = this.assets.getThumb(this.player.data.equippedPet)
-              if (pImg) ctx.drawImage(pImg, cx - 1, cy - 1, cs + 2, cs + 2)
-            } else if (isX) {
-              ctx.fillStyle = 'rgba(34,48,60,0.68)'
-              ctx.font = 'bold 6px sans-serif'
-              ctx.textAlign = 'center'
-              ctx.textBaseline = 'middle'
-              ctx.fillText('×', cx + cs / 2, cy + cs / 2 + 0.5)
-            }
-          }
-        }
-        ctx.font = this.fBody(12, 800)
-        ctx.fillStyle = '#2B4C7E'
-        ctx.textAlign = 'left'
-        ctx.textBaseline = 'middle'
-        ctx.fillText(spec.label, gx + 25, ruleY + cardH / 2)
-        if (idx < 2) {
-          ctx.fillStyle = '#DFECF7'
-          ctx.fillRect(bx + colW * (idx + 1) - 0.75, ruleY + 8, 1.5, cardH - 16)
-        }
+      drawPolishedRuleBar(ctx, {
+        x: bx,
+        y: ruleY,
+        width: bw,
+        height: cardH,
+        petAvatar: this.assets.getThumb(this.player.data.equippedPet) || null
       })
     }
 
@@ -2100,12 +2020,15 @@ export class MaomaoCanvasApp {
     // Render v1.0.4 Cinematic Juice FX overlay
     this.juiceFx.renderOverlay(ctx)
 
-    // Top-right purple-gold combo badge (positioned in Top Pet Stage right blank area, NEVER over board row 1!)
-    if (this.comboBadgeText && this.now < this.comboBadgeUntil) {
-      const cbW = 124
-      const cbX = W - cbW - 12
-      const cbY = Math.max(ruleY - 30, top + 42)
-      this.drawPillText(cbX, cbY, cbW, 28, this.comboBadgeText, '#7C3AED', '#FDE047', 13)
+    // Top-right Combo Badge (v1.2.1 floatingTextSystem standard renderer)
+    if (this.comboBadgeCount >= 2 && this.now < this.comboBadgeUntil) {
+      drawComboBadge(
+        ctx,
+        this.boardRect.x + this.boardRect.size,
+        Math.max(ruleY - 16, top + 56),
+        this.comboBadgeCount,
+        (c, ix, iy, sz) => drawUiIcon(c, 'streak', ix, iy, sz)
+      )
     }
 
     // Bottom tool bar: Undo + Direct Reveal Hint (N/5) + Colorblind toggle
@@ -3727,10 +3650,10 @@ export class MaomaoCanvasApp {
       ctx.fillStyle = '#4E342E'
       ctx.fillText('🐾 萌宠推理规则', W / 2, cy + 36)
       const rules = [
-        { k: '每行、每列、每个色块', v: '恰好藏有 1 只萌宠' },
-        { k: '任意两只萌宠周围 8 格', v: '（含斜对角）绝不碰触' },
-        { k: '单击 / 按住滑动', v: '快速划 × 排除，双击翻开萌宠' },
-        { k: '撤回仅限撤销划 ×', v: '已翻出萌宠与红心不可撤回' }
+        { k: '核心规则', v: '每个色块、每行、每列都只藏着 1 只萌宠。' },
+        { k: '互不相邻', v: '任意两只萌宠周围 8 格（含斜角）不能相邻。' },
+        { k: '快捷操作', v: '单击标 × 排除，双击翻宠（自动清格可自动标满）。' },
+        { k: '贴心道具', v: '卡关可用「思路」看推导，或「查找」定位 1 只萌宠。' }
       ]
       rules.forEach((item, i) => {
         const ry = cy + 68 + i * 62
