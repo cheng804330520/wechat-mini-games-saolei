@@ -1152,8 +1152,14 @@ export class MaomaoCanvasApp {
     const H = this.p.height
     this.hitRects = []
 
-    // Strictly sync transparent WeChat GameClub overlay: ONLY visible on Home with no modal & no splash!
-    setGameClubOverlayVisible(this.now >= this.splashUntil && this.scene === 'home' && !this.modal && !this.adOverlayText)
+    // Strictly sync transparent WeChat GameClub overlay: ONLY visible on Home (Lv >= 3) with no modal & no splash!
+    setGameClubOverlayVisible(
+      this.now >= this.splashUntil &&
+        this.scene === 'home' &&
+        this.player.data.currentLevel >= 3 &&
+        !this.modal &&
+        !this.adOverlayText
+    )
 
     const bgColor = BG_THEMES.find((t) => t.id === this.player.data.bgTheme)?.color || '#EEF9F2'
     ctx.fillStyle = bgColor
@@ -1533,7 +1539,7 @@ export class MaomaoCanvasApp {
         12
       )
     } else {
-      setGameClubVisible(false)
+      setGameClubOverlayVisible(false)
     }
 
     const bundleTop = Math.max(150, top + 126)
@@ -1784,7 +1790,7 @@ export class MaomaoCanvasApp {
       // Right CTA pill
       const ctaLbl = axSt.isActive
         ? '续杯 +'
-        : axSt.canDailyFreeTrial
+        : axSt.canUseDailyFreeTrial
           ? '免费试'
           : isRewardedAdAvailable()
             ? '领3局'
