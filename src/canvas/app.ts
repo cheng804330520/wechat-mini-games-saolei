@@ -301,6 +301,7 @@ export class MaomaoCanvasApp {
     this.shopPreviewSprite.playLoop()
     preloadUiIcons()
     preloadSettingsIcon()
+    wechatAd.preload()
     healingAudio.init(this.player.data.bgmOn, this.player.data.sfxOn, platform.isWechat)
     healingAudio.playBgm('home')
     if (this.player.data.currentLevel >= 3) {
