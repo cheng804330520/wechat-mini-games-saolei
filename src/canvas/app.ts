@@ -1343,8 +1343,8 @@ export class MaomaoCanvasApp {
     ctx.textAlign = 'center'
     ctx.fillText('+', 235, top + 17.5)
     this.addHit('energy_top', 146, top, 102, 34, () => {
-      if (this.player.data.stamina >= MAX_STAMINA) {
-        this.showToast('体力已满（16/16），无需补充哦~')
+      if (syncAndGetStamina().current >= MAX_STAMINA) {
+        this.showToast(`体力已满（${MAX_STAMINA}/${MAX_STAMINA}），无需补充哦~`)
         return
       }
       this.pendingNextLevel = null
@@ -2294,7 +2294,11 @@ export class MaomaoCanvasApp {
             ? 404
             : this.modal === 'ageRating'
               ? 468
-              : 330
+              : this.modal === 'energy'
+                ? 260
+                : this.modal === 'autoXModal'
+                  ? 316
+                  : 330
     const cx = (W - cw) / 2
     const cy = (H - ch) / 2
     this.roundRect(cx, cy, cw, ch, 22)
@@ -3430,37 +3434,37 @@ export class MaomaoCanvasApp {
       }
 
       if (adOk) {
-        this.drawPillText(cx + 24, yPos, cw - 48, 46, `🎬 看视频免费领 ${AUTO_X_ROUNDS_PER_UNLOCK} 局`, '#FF7A1A', '#FFFFFF', 17)
-        this.addHit('autox_ad', cx + 24, yPos, cw - 48, 46, () => {
+        this.drawPillText(cx + 24, yPos, cw - 48, 44, `🎬 看视频免费领 ${AUTO_X_ROUNDS_PER_UNLOCK} 局`, '#FF7A1A', '#FFFFFF', 16)
+        this.addHit('autox_ad', cx + 24, yPos, cw - 48, 44, () => {
           this.runRewardedAd('auto_x', () => {
             const left = grantAutoXRounds(AUTO_X_ROUNDS_PER_UNLOCK)
             this.modal = ''
             this.showToast(`⚡ 已领取 ${AUTO_X_ROUNDS_PER_UNLOCK} 局自动清格（当前共 ${left} 局）！`, '', 3200)
           })
         })
-      } else {
-        const canAfford = this.player.data.coins >= AUTO_X_COIN_COST
-        this.drawPillText(
-          cx + 24,
-          yPos,
-          cw - 48,
-          46,
-          `🪙 ${AUTO_X_COIN_COST} 金币开启 ${AUTO_X_ROUNDS_PER_UNLOCK} 局`,
-          canAfford ? '#F59E0B' : '#CBD5E1',
-          '#FFFFFF',
-          17
-        )
-        this.addHit('autox_coin', cx + 24, yPos, cw - 48, 46, () => {
-          if (!canAfford) {
-            this.showToast(`金币不足（需要 ${AUTO_X_COIN_COST} 金币）`)
-            return
-          }
-          this.player.addCoins(-AUTO_X_COIN_COST)
-          const left = grantAutoXRounds(AUTO_X_ROUNDS_PER_UNLOCK)
-          this.modal = ''
-          this.showToast(`⚡ 已开启 ${AUTO_X_ROUNDS_PER_UNLOCK} 局自动清格（当前共 ${left} 局）！`, '', 3200)
-        })
+        yPos += 52
       }
+      const canAfford = this.player.data.coins >= AUTO_X_COIN_COST
+      this.drawPillText(
+        cx + 24,
+        yPos,
+        cw - 48,
+        44,
+        `🪙 ${AUTO_X_COIN_COST} 金币开启 ${AUTO_X_ROUNDS_PER_UNLOCK} 局`,
+        canAfford ? '#F59E0B' : '#CBD5E1',
+        '#FFFFFF',
+        16
+      )
+      this.addHit('autox_coin', cx + 24, yPos, cw - 48, 44, () => {
+        if (!canAfford) {
+          this.showToast(`金币不足（需要 ${AUTO_X_COIN_COST} 金币）`)
+          return
+        }
+        this.player.addCoins(-AUTO_X_COIN_COST)
+        const left = grantAutoXRounds(AUTO_X_ROUNDS_PER_UNLOCK)
+        this.modal = ''
+        this.showToast(`⚡ 已开启 ${AUTO_X_ROUNDS_PER_UNLOCK} 局自动清格（当前共 ${left} 局）！`, '', 3200)
+      })
     } else if (this.modal === 'devMenu') {
       ctx.font = this.fBody(19, 800)
       ctx.fillStyle = '#4E342E'
