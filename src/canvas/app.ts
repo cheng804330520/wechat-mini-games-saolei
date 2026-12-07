@@ -78,6 +78,7 @@ import {
   consumeFindCat,
   consumeLogicHint,
   FIND_CAT_COIN_COST,
+  getChestRewardForLevel,
   getPropInventory,
   grantPropsWithCap,
   LOGIC_HINT_COIN_COST,
@@ -1501,8 +1502,17 @@ export class MaomaoCanvasApp {
       this.startOnboardingBoard(true)
     })
 
-    // Center streak badge -> v1.0.5 stamina-refund banner
-    this.drawPillText(W / 2 - 114, top + 44, 228, 26, '⚡ 通关全额返还体力 · 失误才扣哦~', 'rgba(255,255,255,0.92)', '#C24D00', 12.5)
+    // Center streak badge -> v1.0.9 merged stamina-refund + streak progress pill
+    this.drawPillText(
+      W / 2 - 134,
+      top + 44,
+      268,
+      26,
+      `⚡ 通关退体力 · 连胜 ${this.player.data.winStreak % 3}/3 送 20币+1思路`,
+      'rgba(255,255,255,0.92)',
+      '#C24D00',
+      12
+    )
 
     const bundleTop = Math.max(150, top + 126)
     const logoImg = this.assets.getUiImage('logo_maomao')
@@ -2106,7 +2116,7 @@ export class MaomaoCanvasApp {
 
     const runLogicHintNow = () => {
       if (!this.engine || !this.level) return
-      const paletteNames = ['绿色', '蓝色', '黄色', '紫色', '粉色', '橙色', '青色', '灰蓝色']
+      const paletteNames = ['绿色', '黄色', '紫色', '蓝色', '粉色', '橙色', '青色', '红色']
       const res = analyzeSmartLogicHint(
         this.level.size,
         this.level.regions,
@@ -3005,9 +3015,9 @@ export class MaomaoCanvasApp {
       ctx.font = this.fDisp(20, 900)
       ctx.fillStyle = '#4E342E'
       ctx.fillText('📅 7 日循环签到', W / 2, cy + 32)
-      ctx.font = this.fBody(13, 700)
+      ctx.font = this.fBody(12.5, 700)
       ctx.fillStyle = '#795548'
-      ctx.fillText(`第 ${ciState.cycle} 轮（已签 ${ciState.claimedDaysInCycle}/7 天） · 每轮可领 1,050 金币 + 2 提示`, W / 2, cy + 58)
+      ctx.fillText(`第 ${ciState.cycle} 轮（已签 ${ciState.claimedDaysInCycle}/7 天） · 满签领 1150币+3思路+3查找`, W / 2, cy + 58)
 
       const canClaim = canClaimToday
       const nextDay = nextReward ? nextReward.day : Math.min(7, ciState.claimedDaysInCycle + 1)
@@ -3033,12 +3043,27 @@ export class MaomaoCanvasApp {
           ctx.stroke()
         }
         ctx.fillStyle = '#4E342E'
-        ctx.font = this.fBody(14.5, 800)
+        ctx.font = this.fBody(13, 800)
         ctx.textAlign = 'center'
-        ctx.fillText(`第 ${item.day} 天`, bx + boxW / 2, by + 22)
+        ctx.fillText(`第 ${item.day} 天`, bx + boxW / 2, by + 18)
         ctx.fillStyle = claimed ? '#2FA618' : '#C24D00'
-        ctx.font = this.fBody(14.5, 800)
-        ctx.fillText(claimed ? '已领取' : item.label, bx + boxW / 2, by + 48)
+        if (claimed) {
+          ctx.font = this.fBody(13, 800)
+          ctx.fillText('已领取', bx + boxW / 2, by + 46)
+        } else {
+          const propParts: string[] = []
+          if (item.logicHints > 0) propParts.push(`+${item.logicHints}思路`)
+          if (item.findCats > 0) propParts.push(`+${item.findCats}查找`)
+          if (propParts.length === 0) {
+            ctx.font = this.fBody(13, 800)
+            ctx.fillText(`${item.coins}币`, bx + boxW / 2, by + 46)
+          } else {
+            ctx.font = this.fBody(12, 800)
+            ctx.fillText(`${item.coins}币`, bx + boxW / 2, by + 38)
+            ctx.font = this.fBody(11, 800)
+            ctx.fillText(propParts.join(''), bx + boxW / 2, by + 55)
+          }
+        }
       })
 
       this.drawPillText(
@@ -3124,9 +3149,15 @@ export class MaomaoCanvasApp {
 
       const chestProg = this.player.data.chestProgress
       const remainChest = Math.max(0, 5 - chestProg)
-      ctx.font = this.fBody(14, 700)
+      const nextChestLv = Math.ceil(((this.level?.id || 1) + remainChest) / 5) * 5
+      const nextChestReward = getChestRewardForLevel(nextChestLv)
+      ctx.font = this.fBody(13.5, 700)
       ctx.fillStyle = '#795548'
-      ctx.fillText(remainChest === 0 ? '🎁 5关宝箱已开启！' : `🎁 宝箱进度 ${chestProg}/5 · 再过 ${remainChest} 关领 30币+1提示`, W / 2, cy + 250)
+      ctx.fillText(
+        remainChest === 0 ? '🎁 5关宝箱已开启！' : `🎁 宝箱进度 ${chestProg}/5 · 再过 ${remainChest} 关领 ${nextChestReward.label}`,
+        W / 2,
+        cy + 250
+      )
       const mpX = cx + 32
       const mpW = cw - 64
       this.roundRect(mpX, cy + 264, mpW, 8, 4)
