@@ -20,7 +20,9 @@ import {
 } from '@/core/staminaOverhaul'
 import { mountTransparentGameClubOver, setGameClubOverlayVisible } from '@/core/gameClubCloudOverlay'
 import { GameEngine } from '@/core/gameEngine'
-import { isRewardedAdAvailable, showRewardedVideoAd } from '@/core/wxAdComplianceWrapper'
+import { isRewardedAdAvailable } from '@/core/wxAdComplianceWrapper'
+import { wechatAd } from '@/core/wechatAdManager'
+import { dualBgm } from '@/core/dualBgmPlayer'
 import { initWeChatShareMenu, shareVictoryToFriend } from '@/core/wxShareSetup'
 import {
   checkShortcutEligibility,
@@ -417,19 +419,22 @@ export class MaomaoCanvasApp {
       this.showToast('当前暂未开放视频奖励')
       return
     }
-    if (!this.p.isWechat) {
-      this.adOverlayText = 'H5 预览演示：奖励发放中...'
-    }
-    showRewardedVideoAd(
-      () => {
+    wechatAd.showRewarded({
+      onReward: () => {
         this.adOverlayText = ''
         onSuccess()
       },
-      (msg) => {
+      onCancel: () => {
         this.adOverlayText = ''
-        this.showToast(msg || '未完整观看视频，暂未发放奖励')
-      }
-    )
+        this.showToast('完整观看视频才能领取奖励哦')
+      },
+      onFail: (msg) => {
+        this.adOverlayText = ''
+        this.showToast(msg || '广告正在赶来的路上，请稍后再试')
+      },
+      onPauseAudio: () => dualBgm.pauseAll(),
+      onResumeAudio: () => dualBgm.setEnabled(this.player.data.bgmOn)
+    })
   }
 
   private bindInput() {
@@ -3299,9 +3304,25 @@ export class MaomaoCanvasApp {
       ctx.strokeStyle = '#9BD4FF'
       ctx.lineWidth = 2
       ctx.stroke()
+      // Crisp vector share icon (box + upward arrow, zero-emoji)
+      const icx = shX + shW / 2 + 1
+      const icy = shY + 19
+      ctx.strokeStyle = '#1565C0'
+      ctx.lineWidth = 2.2
+      ctx.lineCap = 'round'
+      ctx.lineJoin = 'round'
+      ctx.beginPath()
+      ctx.moveTo(icx - 7, icy + 1)
+      ctx.lineTo(icx - 7, icy + 7)
+      ctx.lineTo(icx + 7, icy + 7)
+      ctx.lineTo(icx + 7, icy + 1)
+      ctx.moveTo(icx, icy + 3)
+      ctx.lineTo(icx, icy - 7)
+      ctx.moveTo(icx - 4, icy - 3)
+      ctx.lineTo(icx, icy - 7)
+      ctx.lineTo(icx + 4, icy - 3)
+      ctx.stroke()
       ctx.textAlign = 'center'
-      ctx.font = '700 18px sans-serif'
-      ctx.fillText('', shX + shW / 2 + 1, shY + 20)
       ctx.font = this.fBody(12, 800)
       ctx.fillStyle = '#1565C0'
       ctx.fillText('分享', shX + shW / 2 + 1, shY + 41)
@@ -3336,6 +3357,7 @@ export class MaomaoCanvasApp {
       ctx.textAlign = 'center'
       ctx.fillText('回主页', cx + 20 + homeW / 2, btnY + 24)
       this.addHit('win_home', cx + 20, btnY, homeW, 52, () => {
+        wechatAd.tryShowInterstitialOnTransition(this.level?.id || this.player.data.currentLevel)
         this.scene = 'home'
         this.modal = ''
         healingAudio.playBgm('home')
@@ -3359,6 +3381,7 @@ export class MaomaoCanvasApp {
       ctx.font = this.fBody(17, 900)
       ctx.fillText(this.isDaily ? '再来一局' : '下一关', nextX + nextW / 2, btnY + 24)
       this.addHit('win_next', nextX, btnY, nextW, 52, () => {
+        wechatAd.tryShowInterstitialOnTransition(this.level?.id || this.player.data.currentLevel)
         this.spawnFlyCoins(W / 2, btnY + 20, 6)
         if (this.isDaily) {
           this.startLevel(1, true, true)

@@ -11,8 +11,10 @@
 
 declare const wx: any;
 
-/** 开通微信流量主后，把正式广告位 ID 填到这里（如 'adunit-xxxxxxxxxxxxxxxx'） */
-export const REWARDED_AD_UNIT_ID = '';
+import { REWARDED_AD_UNIT_ID as ACTIVE_REWARDED_AD_UNIT_ID } from './wechatAdManager';
+
+/** 已开通微信流量主，复用 wechatAdManager 正式广告位 ID */
+export const REWARDED_AD_UNIT_ID = ACTIVE_REWARDED_AD_UNIT_ID;
 
 export function isWeChatMiniGameEnv(): boolean {
   return typeof wx !== 'undefined' && typeof wx.getSystemInfoSync === 'function';
