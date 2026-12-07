@@ -58,4 +58,15 @@
 1. **零假广告红线**（`src/core/wxAdComplianceWrapper.ts`）：微信端当 `REWARDED_AD_UNIT_ID === ''` 时，`isRewardedAdAvailable()` 返回 `false`，**自动隐藏全部「看视频」按钮**，严禁出现模拟广告弹窗；开通流量主后仅需填入真实 `adUnitId` 即可全站自动恢复。
 2. **零未申报隐私 API & 零敏感词**：微信端不调用 `getUserInfo` / `getUserProfile` / `getLocation` / `setClipboardData`；分享不绑定任何奖励；文案无「白嫖/提现/红包」等敏感词。
 3. **官方浮标与适龄提示避让**：首页顶部右留 `>= 154px`、局内顶栏第一行右留 `>= 204px`（避开微信胶囊与展开态「🎮+ 更多游戏」）；移除自绘 8+ 标识，交由微信后台官方启动页统一展示；自建启动页保留 32 字《健康游戏忠告》。
-4. **棋盘视觉与包体底线**：最高 **8×8**、**禁止绘制深灰分区折线边框**（保持干净圆润 3D 果冻块）；微信主包严格 `< 4 MB`（当前 **3.91 MB**），`skins` / `skins2` 分包均 `< 2 MB`。
+4. **棋盘视觉与包体底线**：最高 **8×8**、**禁止绘制深灰分区折线边框**（保持干净圆润 3D 果冻块）；微信主包严格 `< 4 MB`，`skins` / `skins2` 分包均 `< 2 MB`。
+
+---
+
+## 四、每次提交前必检 6 条工程红线
+
+1. **【零 Emoji 缺字】**：全仓 Canvas `fillText` 严禁依赖高危 Unicode Emoji；核心图标统一走 `drawUiIcon(...)`，粒子/爱心/皇冠走 `drawVectorSpark(...)`，文案前缀装饰 Emoji 一律清理。
+2. **【零原生 `ctx.roundRect`】**：严禁直接调用原生 `ctx.roundRect(`，统一使用手写 `quadraticCurveTo` 圆角工具函数，兼容低版本微信基础库。
+3. **【零前导斜杠路径】**：全仓资源路径严禁出现 `'/assets/`、`'/subpackages/` 等前导 `/`，一律使用相对路径，确保微信 iOS 真机零 404。
+4. **【音频防泄漏】**：严禁每次播放重复创建 `wx.createInnerAudioContext()`；统一走 `organicSfxPlayer`（轮询池）与 `dualBgmPlayer`（含 `wx.onHide` / `wx.onShow` / `wx.onAudioInterruptionEnd` 自动恢复）。
+5. **【安全区与防溢出】**：底部道具栏在全面屏底部 `safeArea` 下不贴底；关键长文案带 `maxWidth` 防超出胶囊；隐藏按钮必须同步禁用点击热区。
+6. **【存档向后兼容 & 零报错】**：存档读取必须带 `try/catch` 与全字段默认值合并；提交前必须跑 `npx tsc --noEmit` 零报错、双端构建通过且微信主包 `< 4 MB`。

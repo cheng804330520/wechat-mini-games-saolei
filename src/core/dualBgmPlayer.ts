@@ -40,6 +40,13 @@ export class DualBgmPlayer {
           }
         });
       }
+      if (typeof wxApi.onAudioInterruptionEnd === 'function') {
+        wxApi.onAudioInterruptionEnd(() => {
+          if (this.enabled && this.currentScene) {
+            this.playSceneNow(this.currentScene);
+          }
+        });
+      }
     }
   }
 

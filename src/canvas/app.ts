@@ -1108,7 +1108,7 @@ export class MaomaoCanvasApp {
     ctx.font = this.fDisp(fontSize, 800)
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    ctx.fillText(text, x + w / 2, y + h / 2)
+    ctx.fillText(text, x + w / 2, y + h / 2, Math.max(20, w - 12))
   }
 
   private drawJellySideBtn(

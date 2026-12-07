@@ -281,49 +281,14 @@ export function createWechatPlatform(): PlatformAdapter {
         // ignore
       }
     },
-    playBgm(name: 'bgm_home' | 'bgm_play') {
-      try {
-        if (currentBgm === name && bgmAudio) return
-        if (bgmAudio) {
-          bgmAudio.stop()
-          bgmAudio.destroy()
-        }
-        bgmAudio = wxAny.createInnerAudioContext()
-        bgmAudio.src = `static/audio/${name}.wav`
-        bgmAudio.loop = true
-        bgmAudio.volume = 0.38
-        bgmAudio.onError((err: any) => console.error('[WX BGM ERROR]', name, err))
-        bgmAudio.play()
-        currentBgm = name
-      } catch (e) {
-        console.error('[WX BGM EXCEPTION]', e)
-      }
+    playBgm() {
+      // Deprecated: BGM is managed centrally by dualBgmPlayer (no duplicate InnerAudioContext)
     },
     stopBgm() {
-      try {
-        if (bgmAudio) {
-          bgmAudio.stop()
-          bgmAudio.destroy()
-          bgmAudio = null
-          currentBgm = ''
-        }
-      } catch {
-        // ignore
-      }
+      // Deprecated: BGM is managed centrally by dualBgmPlayer
     },
-    playSfx(name: string) {
-      try {
-        const ctxAudio = wxAny.createInnerAudioContext()
-        ctxAudio.src = `static/audio/${name}.wav`
-        ctxAudio.onEnded(() => ctxAudio.destroy())
-        ctxAudio.onError((err: any) => {
-          console.error('[WX SFX ERROR]', name, err)
-          ctxAudio.destroy()
-        })
-        ctxAudio.play()
-      } catch (e) {
-        console.error('[WX SFX EXCEPTION]', e)
-      }
+    playSfx() {
+      // Deprecated: SFX is managed centrally by organicSfxPlayer (pooled InnerAudioContext, zero leak)
     },
     vibrate(type = 'light') {
       try {
