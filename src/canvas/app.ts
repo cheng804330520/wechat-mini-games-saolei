@@ -56,7 +56,7 @@ import {
   grantAutoXRounds
 } from '@/core/autoMarkPrivilege'
 import { CinematicJuiceFxEngine, interpolateSwipeCells } from '@/core/cinematicJuiceFxEngine'
-import { evalJellyScale } from '@/core/jellyTilesAndBounce'
+import { evalJellyScale, JELLY_TILES_10 } from '@/core/jellyTilesAndBounce'
 import {
   collectAutoEliminateTargets,
   getJuiceFxMode,
@@ -475,11 +475,21 @@ export class MaomaoCanvasApp {
     for (let i = this.hitRects.length - 1; i >= 0; i--) {
       const h = this.hitRects[i]
       if (pt.x >= h.x && pt.x <= h.x + h.w && pt.y >= h.y && pt.y <= h.y + h.h) {
+        // Mandatory FTUE spotlight guard: block all clicks except the guided button
+        if (this.guidedTrialTool === 'logic_hint') {
+          if (!this.activeLogicHint && h.id !== 'tool_logic_hint') return
+          if (this.activeLogicHint && h.id !== 'smart_hint_apply') return
+        } else if (this.guidedTrialTool === 'find_cat') {
+          if (h.id !== 'tool_hint') return
+        }
         this.vibrate('light')
         h.onTap()
         return
       }
     }
+
+    // Block background taps during mandatory FTUE spotlight
+    if (this.guidedTrialTool) return
 
     // Dismiss active Smart Logic Hint spotlight if tapping outside "快速应用"
     if (this.activeLogicHint) {
@@ -914,9 +924,9 @@ export class MaomaoCanvasApp {
     this.scene = 'game'
     this.guidedTrialTool = null
     if (!daily && lvId >= 1) {
-      if (lvId === 3 && prepareGuidedUnlockTrial('logic_hint')) {
+      if (lvId === 3 && this.player.data.clearedCount < 3 && prepareGuidedUnlockTrial('logic_hint')) {
         this.guidedTrialTool = 'logic_hint'
-      } else if (lvId === 5 && prepareGuidedUnlockTrial('find_cat')) {
+      } else if (lvId === 5 && this.player.data.clearedCount < 5 && prepareGuidedUnlockTrial('find_cat')) {
         this.guidedTrialTool = 'find_cat'
       }
       const unlocked = checkNewUnlockForLevel(lvId)
@@ -924,8 +934,11 @@ export class MaomaoCanvasApp {
         if (unlocked.key === 'auto_clear_x') {
           grantAutoXRounds(1)
         }
-        this.activeUnlockCard = unlocked
-        this.modal = 'featureUnlock'
+        // For logic_hint (Lv3) & find_cat (Lv5), go straight into mandatory spotlight FTUE instead of a dismissible card
+        if (!this.guidedTrialTool) {
+          this.activeUnlockCard = unlocked
+          this.modal = 'featureUnlock'
+        }
       }
     }
     healingAudio.playBgm('play')
@@ -2116,13 +2129,14 @@ export class MaomaoCanvasApp {
 
     const runLogicHintNow = () => {
       if (!this.engine || !this.level) return
-      const paletteNames = ['绿色', '黄色', '紫色', '蓝色', '粉色', '橙色', '青色', '红色']
+      // Dynamically match the EXACT JELLY_TILES_10 index used by assets.getJellyTile(reg) on every level!
+      const levelColorNames = JELLY_TILES_10.map((t) => t.name)
       const res = analyzeSmartLogicHint(
         this.level.size,
         this.level.regions,
         this.engine.board,
         this.level.solution,
-        paletteNames
+        levelColorNames
       )
       if (res) {
         this.activeLogicHint = res
@@ -2215,14 +2229,65 @@ export class MaomaoCanvasApp {
       )
     }
 
-    // Guided Unlock Trial hand pointer for Lv 3 (💡 思路) & Lv 5 (🔍 查找)
+    // Mandatory FTUE Spotlight Mask for Lv 3 (💡 思路) & Lv 5 (🔍 查找)
     if (this.guidedTrialTool && !this.modal && !this.activeLogicHint) {
-      const targetX = this.guidedTrialTool === 'logic_hint' ? dockX + tbW / 2 : dockX + tbW + dockGap + tbW / 2
+      const isLogic = this.guidedTrialTool === 'logic_hint'
+      const bx = isLogic ? dockX : dockX + tbW + dockGap
+      const targetX = bx + tbW / 2
+      // 1. Full-screen dark spotlight mask with evenodd cutout ONLY over the target tool card
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(0, 0, W, H)
+      ctx.rect(bx - 4, propY - 4, tbW + 8, propH + 12)
+      ctx.fillStyle = 'rgba(12, 16, 28, 0.68)'
+      ctx.fill('evenodd')
+      ctx.restore()
+
+      // 2. Pulsing bright blue + white ring around the target tool card
+      const pulse = 0.72 + 0.28 * Math.sin(this.now / 160)
+      ctx.save()
+      ctx.strokeStyle = `rgba(41, 182, 246, ${pulse})`
+      ctx.lineWidth = 5
+      this.roundRect(bx - 4, propY - 4, tbW + 8, propH + 10, 24)
+      ctx.stroke()
+      ctx.strokeStyle = '#FFFFFF'
+      ctx.lineWidth = 2.5
+      this.roundRect(bx - 1, propY - 1, tbW + 2, propH + 4, 22)
+      ctx.stroke()
+      ctx.restore()
+
+      // 3. White speech bubble above dock explaining the newly unlocked tool
+      const bubW = Math.min(W - 32, 320)
+      const bubX = (W - bubW) / 2
+      const bubY = propY - 102
+      this.roundRect(bubX, bubY, bubW, 56, 18)
+      ctx.fillStyle = '#FFFFFF'
+      ctx.fill()
+      ctx.strokeStyle = '#38BDF8'
+      ctx.lineWidth = 2.5
+      ctx.stroke()
+      ctx.fillStyle = '#3E2723'
+      ctx.font = this.fBody(14, 800)
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(
+        isLogic ? '💡 新工具「思路」解锁！免费送你 1 次' : '🔍 新工具「查找」解锁！免费送你 1 次',
+        W / 2,
+        bubY + 20
+      )
+      ctx.fillStyle = '#EA580C'
+      ctx.font = this.fBody(13, 700)
+      ctx.fillText(
+        isLogic ? '点击下方高亮按钮，看看如何一步推导出答案~' : '点击下方高亮按钮，直接帮你翻出 1 只萌宠~',
+        W / 2,
+        bubY + 40
+      )
+
+      // 4. Bouncing white glove pointing at target button
       const bob = Math.sin(this.now / 180) * 5
-      this.drawPillText(targetX - 54, propY - 38 + bob, 108, 26, '点我免费体验！', '#FF6D00', '#FFFFFF', 12.5)
       const handImg = this.assets.getUiImage('hand_pointer')
       if (handImg) {
-        ctx.drawImage(handImg, targetX - 10, propY - 12 + bob, 40, 40)
+        ctx.drawImage(handImg, targetX - 10, propY - 34 + bob, 44, 44)
       }
     }
 
