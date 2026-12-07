@@ -49,15 +49,18 @@ export class AssetStore {
         })
         .catch(() => {})
     )
-    // Preload 4 full-body Orange Cat stage pose WebP images
+    // Preload 4 full-body Orange Cat stage pose transparent PNG images (iOS WeChat compatible)
     for (const pose of ['idle', 'think', 'cheer', 'oops']) {
+      const stagePath = `assets/stage/cat_stage_${pose}.png`
       tasks.push(
         platform
-          .createImage(`assets/stage/cat_stage_${pose}.webp`)
+          .createImage(stagePath)
           .then((img) => {
             this.uiImages.set(`cat_stage_${pose}`, img)
           })
-          .catch(() => {})
+          .catch((err) => {
+            console.error('[AssetStore] Failed to preload stage pose:', stagePath, err)
+          })
       )
     }
 
@@ -141,12 +144,15 @@ export class AssetStore {
     if (existing) return existing
     if (this.platform && !this.loadingStagePoses.has(pose)) {
       this.loadingStagePoses.add(pose)
+      const stagePath = `assets/stage/cat_stage_${pose}.png`
       this.platform
-        .createImage(`assets/stage/cat_stage_${pose}.webp`)
+        .createImage(stagePath)
         .then((img) => {
           this.uiImages.set(key, img)
         })
-        .catch(() => {})
+        .catch((err) => {
+          console.error('[AssetStore] Failed to lazy-load stage pose:', stagePath, err)
+        })
         .finally(() => {
           this.loadingStagePoses.delete(pose)
         })

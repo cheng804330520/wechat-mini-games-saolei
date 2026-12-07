@@ -3894,7 +3894,7 @@ export class MaomaoCanvasApp {
       const jw = (cw - 64) / 3
       const jumps = [
         { lv: 27, lbl: '跳第27关' },
-        { lv: 350, lbl: '跳350(10×10)' },
+        { lv: 350, lbl: '跳350(8×8)' },
         { lv: 1000, lbl: '跳1000关' }
       ]
       jumps.forEach((j, idx) => {
