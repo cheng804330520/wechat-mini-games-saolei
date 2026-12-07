@@ -37,7 +37,16 @@ import {
   type TutorialStepId
 } from '@/core/interactiveOnboarding'
 import { evalJellyScale } from '@/core/jellyTilesAndBounce'
+import {
+  collectAutoEliminateTargets,
+  getTopPetStageEnabled,
+  JUICE_FX_LABELS,
+  JuiceFxEngine,
+  setTopPetStageEnabled,
+  type JuiceFxMode
+} from '@/core/juiceFxEngine'
 import { getDailyLevel, getLevelById, getMainLevelSync, TOTAL_LEVELS } from '@/core/levelLoader'
+import { TopPetStageWidget } from '@/core/topPetStageWidget'
 import { getRarityRevealFX } from '@/core/rarityFeedback'
 import { CanvasSwipeTabController, type TabRect } from '@/core/petDexSwipeTabs'
 import { CHECKIN_7DAY_REWARDS, DAILY_FIRST_WIN_COINS, getNextCheckinDay } from '@/core/retentionRewards'
@@ -200,6 +209,12 @@ export class MaomaoCanvasApp {
   private splashUntil = Date.now() + 1600
   private victoryGuard = new VictorySettlementGuard()
   private activeVictoryHooks: VictoryGuardHooks | null = null
+  private juiceFx = new JuiceFxEngine()
+  private topStage = new TopPetStageWidget()
+  private topStageOn = getTopPetStageEnabled()
+  private comboBadgeText = ''
+  private comboBadgeUntil = 0
+  private stageCenter = { x: 188, y: 180 }
 
   private hitRects: HitRect[] = []
   private particles: Particle[] = []
@@ -446,6 +461,7 @@ export class MaomaoCanvasApp {
       return
     }
     if (!this.isDragging || !this.engine) return
+    this.juiceFx.pushSwipePoint(pt.x, pt.y)
     const cell = this.pointToCell(pt)
     if (!cell) return
     const key = `${cell[0]},${cell[1]}`
@@ -576,6 +592,9 @@ export class MaomaoCanvasApp {
     if (res.type === 'marked_x') {
       this.vibrate('light')
       this.cellBounce.set(`${r},${c}`, { kind: 'tap', start: this.now })
+      const cx = this.boardRect.x + (c + 0.5) * (this.boardRect.cellSize + this.boardRect.gap)
+      const cy = this.boardRect.y + (r + 0.5) * (this.boardRect.cellSize + this.boardRect.gap)
+      this.juiceFx.emitMarkX(cx, cy)
       const pitch = getNextSwipePitch(isDrag)
       healingAudio.playSfx('x', false, pitch, true)
       this.persistRunIfMain()
@@ -617,6 +636,42 @@ export class MaomaoCanvasApp {
       const curSkin = SKINS_BY_ID[this.player.data.equippedPet] || SKINS_BY_ID.cat
       const fx = getRarityRevealFX(curSkin.rarity)
       this.spawnStarBurst(cx, cy, fx.particleCount, fx.particleColors, fx.ringColor)
+
+      // v1.0.3 Juice FX: Domino auto-eliminate + 3-mode blast + top pet stage cheer
+      const allowDomino = this.level.id !== 0 || this.onboardingStep === 'STEP6_FREE_FINISH_TWO' || this.onboardingStep === 'DONE'
+      if (allowDomino) {
+        const targets = collectAutoEliminateTargets(this.level.size, this.level.regions, this.engine.board, r, c)
+        if (targets.length > 0) {
+          this.engine.history.push(this.engine.cloneBoard())
+        }
+        const bRect = {
+          left: this.boardRect.x,
+          top: this.boardRect.y,
+          right: this.boardRect.x + this.boardRect.size,
+          bottom: this.boardRect.y + this.boardRect.size
+        }
+        const getCenter = (rr: number, cc: number) => ({
+          x: this.boardRect.x + (cc + 0.5) * (this.boardRect.cellSize + this.boardRect.gap),
+          y: this.boardRect.y + (rr + 0.5) * (this.boardRect.cellSize + this.boardRect.gap)
+        })
+        const combo = this.juiceFx.triggerCatRevealBlast({ x: cx, y: cy }, bRect, targets, getCenter, {
+          onDominoMarkX: (rr, cc, idx) => {
+            if (!this.engine || this.engine.board[rr][cc] !== 0) return
+            this.engine.board[rr][cc] = 1
+            this.cellBounce.set(`${rr},${cc}`, { kind: 'tap', start: this.now })
+            const pitch = Math.min(1.45, 1.0 + idx * 0.03)
+            healingAudio.playSfx('x', false, pitch, true)
+          },
+          onComboUpdate: (cb) => {
+            if (cb >= 2) {
+              this.comboBadgeText = cb >= 3 ? `🔥 ${cb} 连秒破！×${cb}` : `✨ ${cb} 连发现！`
+              this.comboBadgeUntil = this.now + 1800
+            }
+          },
+          onHaptic: (strength) => this.vibrate(strength)
+        })
+        this.topStage.trigger(combo >= 2 ? 'hype' : 'happy', this.stageCenter.x, this.stageCenter.y)
+      }
       this.persistRunIfMain()
 
       // Advance 7-step onboarding on reveal
@@ -683,6 +738,18 @@ export class MaomaoCanvasApp {
             this.winGlowStart = this.now
             this.cellSprites.forEach((s) => s.playLoop())
             this.spawnConfetti(this.p.width, this.p.height)
+            this.topStage.trigger('win', this.stageCenter.x, this.stageCenter.y)
+            if (this.level) {
+              const catPts = this.level.solution.map(([sr, sc]) => ({
+                x: this.boardRect.x + (sc + 0.5) * (this.boardRect.cellSize + this.boardRect.gap),
+                y: this.boardRect.y + (sr + 0.5) * (this.boardRect.cellSize + this.boardRect.gap)
+              }))
+              this.juiceFx.triggerWinFireworks(
+                catPts,
+                { x: this.boardRect.x + this.boardRect.size / 2, y: this.boardRect.y + this.boardRect.size / 2 },
+                () => healingAudio.playSfx('x', false, 1.15 + Math.random() * 0.25, true)
+              )
+            }
           },
           onHideGreatBanner: () => {
             this.winGlowStart = 0
@@ -698,6 +765,7 @@ export class MaomaoCanvasApp {
     } else if (res.type === 'revealed_err') {
       this.vibrate('heavy')
       healingAudio.playSfx('err')
+      this.topStage.trigger('oops', this.stageCenter.x, this.stageCenter.y)
       this.shakeCell = `${r},${c}`
       this.shakeUntil = this.now + (this.engine.hearts <= 0 ? 1200 : 480)
       this.showToast('这里没有宠物哦！（红心 -1）')
@@ -711,6 +779,8 @@ export class MaomaoCanvasApp {
   private async startLevel(lvId: number, daily = false, forceReset = false, freeRestart = false) {
     this.victoryGuard.reset()
     this.activeVictoryHooks = null
+    this.juiceFx.reset()
+    this.comboBadgeUntil = 0
     const saved = !daily && !forceReset ? this.player.data.savedRun : null
     const resuming = !!(saved && saved.levelId === lvId)
 
@@ -1509,17 +1579,25 @@ export class MaomaoCanvasApp {
 
     const subY = top + 42
 
-    // Compute tight board tray + rule banner coordinates (no awkward vertical gap!)
+    // Compute tight board tray + rule banner + optional 64px Top Pet Stage coordinates
     const dockReserve = 104
     const cardH = 44
-    const topStart = subY + 36
-    const maxBoard = Math.min(W - 24, H - topStart - cardH - 12 - dockReserve)
+    const showStage = this.topStageOn && this.level.id !== 0 && this.onboardingStep === 'DONE'
+    const stageH = showStage ? 64 : 0
+    const topStart = subY + 34
+    const maxBoard = Math.min(W - 24, H - topStart - cardH - stageH - 12 - dockReserve)
     const trayPad = 11
     const trayX = (W - maxBoard) / 2
     const availH = H - topStart - dockReserve
-    const groupH = cardH + 12 + maxBoard
-    const ruleY = topStart + Math.max(0, Math.floor((availH - groupH) * 0.38))
-    const trayY = ruleY + cardH + 12
+    const groupH = cardH + stageH + 12 + maxBoard
+    const ruleY = topStart + Math.max(0, Math.floor((availH - groupH) * 0.32))
+    const stageY = ruleY + cardH + 34
+    const trayY = ruleY + cardH + stageH + 12
+
+    if (showStage) {
+      this.stageCenter = { x: W / 2, y: stageY }
+      this.topStage.render(ctx, this.assets.getThumb(this.player.data.equippedPet) || null, W / 2, stageY, 56, this.now)
+    }
 
     // Unified Cream-White Candy Rule Banner (.ingame-rule-banner), 12px above board tray
     if (this.level.id !== 0 && this.onboardingStep === 'DONE') {
@@ -1598,6 +1676,11 @@ export class MaomaoCanvasApp {
         }
       })
     }
+
+    // Apply JuiceFx screen shake offset to board tray & cells
+    const { ox: shakeOx, oy: shakeOy } = this.juiceFx.consumeScreenShakeOffset()
+    ctx.save()
+    ctx.translate(shakeOx, shakeOy)
 
     // 3D Candy Gift-Box Board Tray (.ingame-board-tray)
     this.roundRect(trayX, trayY + 8, maxBoard, maxBoard, 26)
@@ -1762,6 +1845,18 @@ export class MaomaoCanvasApp {
 
         ctx.restore()
       }
+    }
+    ctx.restore() // end screen shake translate
+
+    // Render v1.0.3 Juice FX overlay (rainbow trail, beams, shockwaves, lightning, particles, floating text)
+    this.juiceFx.renderOverlay(ctx)
+
+    // Top-right purple-gold combo badge
+    if (this.comboBadgeText && this.now < this.comboBadgeUntil) {
+      const cbW = 128
+      const cbX = Math.min(W - cbW - 12, trayX + maxBoard - cbW)
+      const cbY = trayY - 12
+      this.drawPillText(cbX, cbY, cbW, 28, this.comboBadgeText, '#7C3AED', '#FDE047', 13.5)
     }
 
     // Bottom tool bar: Undo + Direct Reveal Hint (N/5) + Colorblind toggle
@@ -2122,9 +2217,9 @@ export class MaomaoCanvasApp {
           ? Math.min(H - 28, 566)
           : Math.min(H - 28, 522)
         : this.modal === 'settings'
-          ? 368
+          ? 474
           : this.modal === 'pause'
-            ? 392
+            ? 496
           : this.modal === 'checkin'
             ? 430
         : this.modal === 'win'
@@ -2507,22 +2602,47 @@ export class MaomaoCanvasApp {
             this.player.data.colorblind = !this.player.data.colorblind
             this.player.save()
           }
+        },
+        {
+          label: '顶部萌宠舞台',
+          on: this.topStageOn,
+          toggle: () => {
+            this.topStageOn = !this.topStageOn
+            setTopPetStageEnabled(this.topStageOn)
+          }
         }
       ]
       rows.forEach((row, i) => {
-        const ry = cy + 68 + i * 54
-        this.roundRect(cx + 20, ry, cw - 40, 44, 12)
+        const ry = cy + 62 + i * 50
+        this.roundRect(cx + 20, ry, cw - 40, 42, 12)
         ctx.fillStyle = '#F8FAFC'
         ctx.fill()
         ctx.fillStyle = '#1E293B'
-        ctx.font = '700 14px sans-serif'
+        ctx.font = this.fBody(14.5, 700)
         ctx.textAlign = 'left'
-        ctx.fillText(row.label, cx + 34, ry + 22)
-        this.drawPillText(cx + cw - 92, ry + 8, 60, 28, row.on ? '开' : '关', row.on ? '#52D938' : '#CBD5E1', '#FFFFFF')
-        this.addHit(`set_${i}`, cx + 20, ry, cw - 40, 44, row.toggle)
+        ctx.fillText(row.label, cx + 34, ry + 21)
+        this.drawPillText(cx + cw - 92, ry + 7, 60, 28, row.on ? '开' : '关', row.on ? '#52D938' : '#CBD5E1', '#FFFFFF', 14)
+        this.addHit(`set_${i}`, cx + 20, ry, cw - 40, 42, row.toggle)
       })
-      this.drawPillText(cx + 24, cy + 298, cw - 48, 42, '📖 玩法教学（重温 7 步互动教学）', '#E0F2FE', '#0284C7', 14.5)
-      this.addHit('set_tutorial', cx + 24, cy + 298, cw - 48, 42, () => this.startOnboardingBoard(true))
+      // 特效风格循环切换行（🌈 彩虹冲击波 / 🍬 果冻大爆破 / ⚡ 雷霆闪电链）
+      const fxRowY = cy + 62 + rows.length * 50
+      this.roundRect(cx + 20, fxRowY, cw - 40, 44, 12)
+      ctx.fillStyle = '#F8FAFC'
+      ctx.fill()
+      ctx.fillStyle = '#1E293B'
+      ctx.font = this.fBody(14.5, 700)
+      ctx.textAlign = 'left'
+      ctx.fillText('特效风格', cx + 34, fxRowY + 22)
+      this.drawPillText(cx + cw - 156, fxRowY + 7, 126, 30, JUICE_FX_LABELS[this.juiceFx.mode], '#7C3AED', '#FFFFFF', 12.5)
+      this.addHit('set_fx_mode', cx + 20, fxRowY, cw - 40, 44, () => {
+        const order: JuiceFxMode[] = ['rainbow', 'candy', 'lightning']
+        const next = order[(order.indexOf(this.juiceFx.mode) + 1) % order.length]
+        this.juiceFx.setMode(next)
+        healingAudio.playSfx('click')
+        this.showToast(`特效已切换为：${JUICE_FX_LABELS[next]}`)
+      })
+      this.drawPillText(cx + 24, fxRowY + 56, cw - 48, 42, '📖 玩法教学（重温 7 步互动教学）', '#E0F2FE', '#0284C7', 14.5)
+      this.addHit('set_tutorial', cx + 24, fxRowY + 56, cw - 48, 42, () => this.startOnboardingBoard(true))
     } else if (this.modal === 'checkin') {
       const { state: ciState, canClaimToday, nextReward } = getCheckInLoopStatus()
       ctx.font = this.fDisp(20, 900)
@@ -2903,25 +3023,49 @@ export class MaomaoCanvasApp {
             setVibrationEnabled(this.player.data.vibrateOn)
             this.player.save()
           }
+        },
+        {
+          label: '顶部萌宠舞台',
+          on: this.topStageOn,
+          toggle: () => {
+            this.topStageOn = !this.topStageOn
+            setTopPetStageEnabled(this.topStageOn)
+          }
         }
       ]
       pauseRows.forEach((row, i) => {
-        const ry = cy + 92 + i * 52
-        this.roundRect(cx + 20, ry, cw - 40, 44, 12)
+        const ry = cy + 86 + i * 48
+        this.roundRect(cx + 20, ry, cw - 40, 42, 12)
         ctx.fillStyle = '#F8FAFC'
         ctx.fill()
         ctx.fillStyle = '#1E293B'
-        ctx.font = this.fBody(15, 700)
+        ctx.font = this.fBody(14.5, 700)
         ctx.textAlign = 'left'
-        ctx.fillText(row.label, cx + 34, ry + 22)
-        this.drawPillText(cx + cw - 92, ry + 8, 60, 28, row.on ? '开' : '关', row.on ? '#52D938' : '#CBD5E1', '#FFFFFF', 14)
-        this.addHit(`pause_set_${i}`, cx + 20, ry, cw - 40, 44, row.toggle)
+        ctx.fillText(row.label, cx + 34, ry + 21)
+        this.drawPillText(cx + cw - 92, ry + 7, 60, 28, row.on ? '开' : '关', row.on ? '#52D938' : '#CBD5E1', '#FFFFFF', 14)
+        this.addHit(`pause_set_${i}`, cx + 20, ry, cw - 40, 42, row.toggle)
+      })
+      const pFxY = cy + 86 + pauseRows.length * 48
+      this.roundRect(cx + 20, pFxY, cw - 40, 44, 12)
+      ctx.fillStyle = '#F8FAFC'
+      ctx.fill()
+      ctx.fillStyle = '#1E293B'
+      ctx.font = this.fBody(14.5, 700)
+      ctx.textAlign = 'left'
+      ctx.fillText('特效风格', cx + 34, pFxY + 22)
+      this.drawPillText(cx + cw - 156, pFxY + 7, 126, 30, JUICE_FX_LABELS[this.juiceFx.mode], '#7C3AED', '#FFFFFF', 12.5)
+      this.addHit('pause_fx_mode', cx + 20, pFxY, cw - 40, 44, () => {
+        const order: JuiceFxMode[] = ['rainbow', 'candy', 'lightning']
+        const next = order[(order.indexOf(this.juiceFx.mode) + 1) % order.length]
+        this.juiceFx.setMode(next)
+        healingAudio.playSfx('click')
+        this.showToast(`特效已切换为：${JUICE_FX_LABELS[next]}`)
       })
       ctx.textAlign = 'center'
-      this.drawPillText(cx + 24, cy + 262, cw - 48, 46, '继续游戏', '#52D938', '#FFFFFF', 18)
-      this.addHit('pause_resume', cx + 24, cy + 262, cw - 48, 46, () => { this.modal = '' })
-      this.drawPillText(cx + 24, cy + 320, cw - 48, 44, '返回主页（保留进度）', '#F1F5F9', '#475569', 15)
-      this.addHit('pause_home', cx + 24, cy + 320, cw - 48, 44, () => {
+      this.drawPillText(cx + 24, pFxY + 56, cw - 48, 46, '继续游戏', '#52D938', '#FFFFFF', 18)
+      this.addHit('pause_resume', cx + 24, pFxY + 56, cw - 48, 46, () => { this.modal = '' })
+      this.drawPillText(cx + 24, pFxY + 114, cw - 48, 44, '返回主页（保留进度）', '#F1F5F9', '#475569', 15)
+      this.addHit('pause_home', cx + 24, pFxY + 114, cw - 48, 44, () => {
         this.persistRunIfMain()
         this.scene = 'home'
         this.modal = ''
