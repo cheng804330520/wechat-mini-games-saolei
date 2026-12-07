@@ -8,15 +8,15 @@
 declare const wx: any;
 
 export type FeatureKey =
-  | 'logic_hint'      // Lv 3:  💡 思路（聚光灯讲局势 + 快速应用）
-  | 'find_cat'        // Lv 5:  🔍 查找（直接翻出1只猫）
-  | 'pet_dex_stage'   // Lv 7:  🎨 萌宠图鉴 + 顶部活体应援舞台
-  | 'auto_clear_x'    // Lv 10: ⚡ 自动清格（首次解锁白送 1 局免费体验！）
-  | 'colorblind_tex'  // Lv 12: 🌿 色盲立体纹路开关
-  | 'mix_and_bg'      // Lv 15: ✨ 百变混搭 + 治愈底色切换
-  | 'candy_fx'        // Lv 20: 🍬 第二套特效「果冻大爆破」
-  | 'daily_challenge' // Lv 30: 🏆 每日挑战
-  | 'master_badge';   // Lv 50: 👑 大师段位徽章 + 8×8 挑战
+  | 'logic_hint'      // Lv 3:  思路（聚光灯讲局势 + 快速应用）
+  | 'find_cat'        // Lv 5:  查找（直接翻出1只猫）
+  | 'pet_dex_stage'   // Lv 7:  萌宠图鉴 + 顶部活体应援舞台
+  | 'auto_clear_x'    // Lv 10: 自动清格（首次解锁白送 1 局免费体验！）
+  | 'colorblind_tex'  // Lv 12: 色盲立体纹路开关
+  | 'mix_and_bg'      // Lv 15: 百变混搭 + 治愈底色切换
+  | 'candy_fx'        // Lv 20: 第二套特效「果冻大爆破」
+  | 'daily_challenge' // Lv 30: 每日挑战
+  | 'master_badge';   // Lv 50: 大师段位徽章 + 8×8 挑战
 
 export interface FeatureUnlockDef {
   key: FeatureKey;
@@ -27,15 +27,15 @@ export interface FeatureUnlockDef {
 }
 
 export const PROGRESSIVE_UNLOCK_TABLE: FeatureUnlockDef[] = [
-  { key: 'logic_hint',      unlockLevel: 3,  icon: '💡', title: '解锁新工具：解题思路', desc: '卡壳时点底部「思路」，聚光灯手把手教你这一步怎么推，还能一键快速应用！' },
-  { key: 'find_cat',        unlockLevel: 5,  icon: '🔍', title: '解锁新工具：萌宠查找', desc: '直接帮你翻出 1 只藏起来的萌宠，每过 5 关宝箱都会免费补充次数！' },
-  { key: 'pet_dex_stage',   unlockLevel: 7,  icon: '🎨', title: '解锁：萌宠图鉴', desc: '48 只可爱小宠物等你收集，随时切换不同萌宠陪你闯关！' },
-  { key: 'auto_clear_x',    unlockLevel: 10, icon: '⚡', title: '解锁神技：自动清格！', desc: '找对一只猫，自动用波浪特效扫平同行同列同色块！已为你免费赠送 1 局体验~' },
-  { key: 'colorblind_tex',  unlockLevel: 12, icon: '🌿', title: '解锁贴心工具：立体纹路', desc: '觉得颜色相近时点右下角「纹路」，每种颜色都会浮现专属浮雕图案！' },
-  { key: 'mix_and_bg',      unlockLevel: 15, icon: '✨', title: '解锁：百变混搭 & 治愈底色', desc: '去图鉴底部开启「百变混搭」，一局能拆出多只不同萌宠，还能换马卡龙底色！' },
-  { key: 'candy_fx',        unlockLevel: 20, icon: '🍬', title: '解锁新特效：果冻大爆破', desc: '在左上角设置里可以随时切换「彩虹冲击波」与「果冻大爆破」两种满盘特效！' },
-  { key: 'daily_challenge', unlockLevel: 30, icon: '🏆', title: '解锁：每日挑战', desc: '每天一道全网同题精选关卡，通关立领丰厚金币奖励！' },
-  { key: 'master_badge',    unlockLevel: 50, icon: '👑', title: '恭喜晋级：找猫大师！', desc: '你已通关 50 关！前方将解锁更精彩的 8×8 高阶推理关卡，继续冲刺吧！' },
+  { key: 'logic_hint',      unlockLevel: 3,  icon: '', title: '解锁新工具：解题思路', desc: '卡壳时点底部「思路」，聚光灯手把手教你这一步怎么推，还能一键快速应用！' },
+  { key: 'find_cat',        unlockLevel: 5,  icon: '', title: '解锁新工具：萌宠查找', desc: '直接帮你翻出 1 只藏起来的萌宠，每过 5 关宝箱都会免费补充次数！' },
+  { key: 'pet_dex_stage',   unlockLevel: 7,  icon: '', title: '解锁：萌宠图鉴', desc: '48 只可爱小宠物等你收集，随时切换不同萌宠陪你闯关！' },
+  { key: 'auto_clear_x',    unlockLevel: 10, icon: '', title: '解锁神技：自动清格！', desc: '找对一只猫，自动用波浪特效扫平同行同列同色块！已为你免费赠送 1 局体验~' },
+  { key: 'colorblind_tex',  unlockLevel: 12, icon: '', title: '解锁贴心工具：立体纹路', desc: '觉得颜色相近时点右下角「纹路」，每种颜色都会浮现专属浮雕图案！' },
+  { key: 'mix_and_bg',      unlockLevel: 15, icon: '', title: '解锁：百变混搭 & 治愈底色', desc: '去图鉴底部开启「百变混搭」，一局能拆出多只不同萌宠，还能换马卡龙底色！' },
+  { key: 'candy_fx',        unlockLevel: 20, icon: '', title: '解锁新特效：果冻大爆破', desc: '在左上角设置里可以随时切换「彩虹冲击波」与「果冻大爆破」两种满盘特效！' },
+  { key: 'daily_challenge', unlockLevel: 30, icon: '', title: '解锁：每日挑战', desc: '每天一道全网同题精选关卡，通关立领丰厚金币奖励！' },
+  { key: 'master_badge',    unlockLevel: 50, icon: '', title: '恭喜晋级：找猫大师！', desc: '你已通关 50 关！前方将解锁更精彩的 8×8 高阶推理关卡，继续冲刺吧！' },
 ];
 
 const KEY_SHOWN_UNLOCKS = 'maomao_shown_unlocks_v1';

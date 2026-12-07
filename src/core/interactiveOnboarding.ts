@@ -135,7 +135,7 @@ export const TUTORIAL_STEPS: Record<Exclude<TutorialStepId, 'DONE'>, TutorialSte
   STEP6_FREE_FINISH_TWO: {
     id: 'STEP6_FREE_FINISH_TWO',
     topBannerText: '最后两只萌宠藏哪了，你找到了吗？',
-    subTipText: '如需提示，可点下方 💡 免费查看',
+    subTipText: '如需提示，可点下方 免费查看',
     allowedCells: [],
     highlightCells: [],
     expectedAction: 'free_solve',

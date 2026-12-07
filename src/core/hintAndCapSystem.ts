@@ -34,8 +34,8 @@ export function grantHintsWithCap(currentHints: number, amount: number): HintGra
   if (overflowHints > 0) {
     toastText =
       addedHints > 0
-        ? `提示已满 ${HINT_STOCK_CAP}/${HINT_STOCK_CAP}，溢出 ${overflowHints} 个自动转为 +${convertedCoins}🪙`
-        : `提示已满 ${HINT_STOCK_CAP}/${HINT_STOCK_CAP}，自动转为 +${convertedCoins}🪙`;
+        ? `提示已满 ${HINT_STOCK_CAP}/${HINT_STOCK_CAP}，溢出 ${overflowHints} 个自动转为 +${convertedCoins}`
+        : `提示已满 ${HINT_STOCK_CAP}/${HINT_STOCK_CAP}，自动转为 +${convertedCoins}`;
   }
 
   return {

@@ -186,19 +186,7 @@ export class CinematicJuiceFxEngine {
       edgePts.forEach((ep) => this.bolts.push(this.makeBolt(center, ep, 9)));
     }
 
-    // 飘字延迟 120ms 且上移 42px，绝不糊在刚翻出的猫脸上
-    const textTimer = setTimeout(() => {
-      const msg = enableAutoMarkX && waveTargets.length > 0
-        ? `✨ 自动清场 +${waveTargets.length}!`
-        : this.mode === 'candy'
-        ? '🍬 完美找到!'
-        : this.mode === 'lightning'
-        ? '⚡ 精准锁定!'
-        : '🌈 干得漂亮!';
-      const col = this.mode === 'candy' ? '#db2777' : this.mode === 'lightning' ? '#0284c7' : '#7c3aed';
-      this.texts.push({ x: center.x, y: center.y - 42, text: msg, color: col, life: 1, decay: 0.015, scale: 1.25 });
-    }, 120);
-    this.timers.push(textTimer);
+    // Legacy purple floating text removed in v1.2.2 (replaced by floatingTextSystem.ts)
 
     // Phase 3: 55ms 慢节奏波浪传递（看清每一格的连锁清场爽感！）
     waveTargets.forEach((t, idx) => {

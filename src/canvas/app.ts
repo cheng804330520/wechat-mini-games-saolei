@@ -68,7 +68,7 @@ import {
 } from '@/core/juiceFxEngine'
 import { getDailyLevel, getLevelById, getMainLevelSync, TOTAL_LEVELS } from '@/core/levelLoader'
 import { computeBoardTilePetTransform } from '@/core/petAliveAnimator'
-import { PetRarity60FpsAnimator, type PetRarity } from '@/core/petRarity60fpsAnimator'
+import { drawVectorSpark, PetRarity60FpsAnimator, type PetRarity } from '@/core/petRarity60fpsAnimator'
 import { drawUiIcon, preloadUiIcons } from '@/core/uiIconRegistry'
 import { drawPolishedRuleBar } from '@/core/ruleBarRenderer'
 import { drawComboBadge, floatingText } from '@/core/floatingTextSystem'
@@ -293,7 +293,7 @@ export class MaomaoCanvasApp {
       streak: this.player.data.winStreak
     }))
     initShortcutRewardListener(() => {
-      this.showToast(`🎉 已检测到添加桌面/我的小程序，快去领取 ${SHORTCUT_REWARD_COINS} 金币 + ${SHORTCUT_REWARD_HINTS} 提示！`, '', 3400)
+      this.showToast(`已检测到添加桌面/我的小程序，快去领取 ${SHORTCUT_REWARD_COINS} 金币 + ${SHORTCUT_REWARD_HINTS} 提示！`, '', 3400)
     })
     this.bindInput()
     this.assets.preloadAll(platform).then(() => {
@@ -818,7 +818,7 @@ export class MaomaoCanvasApp {
               this.showToast(settle.overflowToast, '', 3600)
             } else if (settle.firstWinToday) {
               this.spawnFlyCoins(this.p.width / 2, this.p.height * 0.45, 10)
-              this.showToast(`🌟 今日首胜 +${DAILY_FIRST_WIN_COINS} 金币已到账！`, '', 3400)
+              this.showToast(`今日首胜 +${DAILY_FIRST_WIN_COINS} 金币已到账！`, '', 3400)
             } else if (settle.chestOpened) {
               this.spawnFlyCoins(this.p.width / 2, this.p.height * 0.45, 12)
               this.showToast('5关宝箱已开启！+30金币 +1提示 已到账！', '', 3500)
@@ -915,10 +915,10 @@ export class MaomaoCanvasApp {
       this.gentleTipText = '大棋盘颜色较多，可点右下角开启「纹路」更好区分哦~'
       this.gentleTipUntil = this.now + 3500
     } else if (!daily && lvId === 2) {
-      this.gentleTipText = '💡 小技巧：先找格子最少的色块下手~'
+      this.gentleTipText = '小技巧：先找格子最少的色块下手~'
       this.gentleTipUntil = this.now + 3000
     } else if (!daily && lvId === 3) {
-      this.gentleTipText = '💡 小技巧：每行每列只藏 1 只萌宠，先划 × 排除更稳哦~'
+      this.gentleTipText = '小技巧：每行每列只藏 1 只萌宠，先划 × 排除更稳哦~'
       this.gentleTipUntil = this.now + 3000
     } else {
       this.gentleTipText = ''
@@ -1316,7 +1316,7 @@ export class MaomaoCanvasApp {
       const bW = Math.min(W - 36, 300)
       const bX = (W - bW) / 2
       const bY = H * 0.34
-      this.drawPillText(bX, bY, bW, 46, '🐾 难度升级！来挑战大棋盘吧~', 'rgba(255, 122, 26, 0.95)', '#FFFFFF', 16)
+      this.drawPillText(bX, bY, bW, 46, '难度升级！来挑战大棋盘吧~', 'rgba(255, 122, 26, 0.95)', '#FFFFFF', 16)
     } else if (this.scene === 'game' && this.gentleTipText && this.now < this.gentleTipUntil && !this.modal) {
       const remain = this.gentleTipUntil - this.now
       const alpha = remain < 500 ? Math.max(0, remain / 500) : 1
@@ -1694,7 +1694,7 @@ export class MaomaoCanvasApp {
       drawHeartIcon(ctx, r2x + 16, subY + 14, 6.5, this.engine.hearts >= 1)
       drawHeartIcon(ctx, r2x + 36, subY + 14, 6.5, this.engine.hearts >= 2)
 
-      this.drawPillText(r2x + wHeart + g2, subY, wRem, 28, `🐾 剩余:${remaining}`, 'rgba(255,255,255,0.94)', '#4E342E', 13.5)
+      this.drawPillText(r2x + wHeart + g2, subY, wRem, 28, `剩余:${remaining}`, 'rgba(255,255,255,0.94)', '#4E342E', 13.5)
       this.drawPillText(r2x + wHeart + wRem + g2 * 2, subY, wTime, 28, `⏱ ${m}:${s}`, 'rgba(255,255,255,0.92)', '#795548', 13.5)
       const ruleX = r2x + wHeart + wRem + wTime + g2 * 3
       this.drawPillText(ruleX, subY, wRule, 28, '? 规则', 'rgba(255,255,255,0.94)', '#0284C7', 13.5)
@@ -1939,7 +1939,7 @@ export class MaomaoCanvasApp {
               ctx.font = '700 14px sans-serif'
               ctx.textAlign = 'center'
               ctx.globalAlpha = Math.max(0, 1 - wt / 650)
-              ctx.fillText('♥', cellSize * 0.24, -cellSize * 0.36 - Math.min(14, wt * 0.03))
+              ctx.fillText('', cellSize * 0.24, -cellSize * 0.36 - Math.min(14, wt * 0.03))
               ctx.restore()
             }
           } else if (isJust) {
@@ -1987,7 +1987,7 @@ export class MaomaoCanvasApp {
             ctx.font = `${Math.max(10, Math.round(cellSize * 0.24))}px sans-serif`
             ctx.textAlign = 'center'
             ctx.textBaseline = 'middle'
-            ctx.fillText('❤️', cellSize * 0.28, -cellSize * 0.30)
+            ctx.fillText('', cellSize * 0.28, -cellSize * 0.30)
             ctx.restore()
           }
         }
@@ -2038,7 +2038,7 @@ export class MaomaoCanvasApp {
       if (this.onboardingStep === 'STEP6_FREE_FINISH_TWO') {
         const fw = Math.min(W - 48, 280)
         const fx = (W - fw) / 2
-        this.drawPillText(fx, barY, fw, 46, '如需提示，请点这里 💡（免费）', '#FFF7DB', '#B56E00', 15.5)
+        this.drawPillText(fx, barY, fw, 46, '如需提示，请点这里 （免费）', '#FFF7DB', '#B56E00', 15.5)
         this.addHit('tool_hint_free', fx, barY, fw, 46, () => {
           this.triggerDirectHint()
         })
@@ -2246,7 +2246,7 @@ export class MaomaoCanvasApp {
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
       ctx.fillText(
-        isLogic ? '💡 新工具「思路」解锁！免费送你 1 次' : '🔍 新工具「查找」解锁！免费送你 1 次',
+        isLogic ? '新工具「思路」解锁！免费送你 1 次' : '新工具「查找」解锁！免费送你 1 次',
         W / 2,
         bubY + 20
       )
@@ -2258,17 +2258,28 @@ export class MaomaoCanvasApp {
         bubY + 40
       )
 
-      // 4. Bouncing white glove pointing at target button (with emoji fallback for WeChat where SVG is unsupported)
+      // 4. Bouncing pointer at target button (vector arrow fallback for WeChat where SVG is unsupported)
       const bob = Math.sin(this.now / 180) * 5
       const handImg = this.assets.getUiImage('hand_pointer')
       if (handImg) {
         ctx.drawImage(handImg, targetX - 10, propY - 34 + bob, 44, 44)
       } else {
         ctx.save()
-        ctx.font = '32px sans-serif'
-        ctx.textAlign = 'center'
-        ctx.textBaseline = 'middle'
-        ctx.fillText('👇', targetX, propY - 18 + bob)
+        ctx.translate(targetX, propY - 14 + bob)
+        ctx.fillStyle = '#FFFFFF'
+        ctx.strokeStyle = '#0284C7'
+        ctx.lineWidth = 3
+        ctx.beginPath()
+        ctx.moveTo(0, 12)
+        ctx.lineTo(-12, -6)
+        ctx.lineTo(-4, -6)
+        ctx.lineTo(-4, -18)
+        ctx.lineTo(4, -18)
+        ctx.lineTo(4, -6)
+        ctx.lineTo(12, -6)
+        ctx.closePath()
+        ctx.fill()
+        ctx.stroke()
         ctx.restore()
       }
     }
@@ -2307,7 +2318,7 @@ export class MaomaoCanvasApp {
       const bubW = Math.min(W - 24, 356)
       const bubX = (W - bubW) / 2
       ctx.font = this.fBody(14.5, 800)
-      const fullTxt = `💡 ${lh.explanation}`
+      const fullTxt = `${lh.explanation}`
       const noStartPunct = new Set(['！', '。', '，', '、', '？', '：', '；', '」', '）'])
       const lines: string[] = []
       let curL = ''
@@ -2351,7 +2362,7 @@ export class MaomaoCanvasApp {
       ctx.stroke()
       ctx.fillStyle = '#4E342E'
       ctx.font = this.fBody(17, 900)
-      ctx.fillText('⚡ 快速应用', W / 2, apY + apH / 2)
+      ctx.fillText('快速应用', W / 2, apY + apH / 2)
       this.addHit('smart_hint_apply', apX, apY, apW, apH + 5, () => {
         const curHint = this.activeLogicHint
         this.activeLogicHint = null
@@ -2911,7 +2922,7 @@ export class MaomaoCanvasApp {
       ctx.fillStyle = mixOn ? '#FFFFFF' : '#4E342E'
       ctx.font = this.fBody(15, 800)
       ctx.textAlign = 'left'
-      ctx.fillText(canMix ? '✨ 百变混搭（每关随机上场）' : '✨ 百变混搭（解锁2宠开启）', cx + 26, footY + mixH / 2)
+      ctx.fillText(canMix ? '百变混搭（每关随机上场）' : '百变混搭（解锁2宠开启）', cx + 26, footY + mixH / 2)
       // Right-side Switch pill
       const swX = cx + cw - 72
       const swY = footY + (mixH - 26) / 2
@@ -2982,7 +2993,7 @@ export class MaomaoCanvasApp {
       this.addHit('dev_secret_tap', W / 2 - 70, cy + 12, 140, 36, () => {
         if (this.devTapDetector.onTap()) {
           this.modal = 'devMenu'
-          this.showToast('🛠 已进入内部调试面板')
+          this.showToast('已进入内部调试面板')
         }
       })
       const rows: { label: string; on: boolean; toggle: () => void }[] = [
@@ -3052,13 +3063,13 @@ export class MaomaoCanvasApp {
         healingAudio.playSfx('click')
         this.showToast(`特效已切换为：${JUICE_FX_LABELS[next]}`)
       })
-      this.drawPillText(cx + 24, fxRowY + 56, cw - 48, 42, '📖 玩法教学（重温 7 步互动教学）', '#E0F2FE', '#0284C7', 14.5)
+      this.drawPillText(cx + 24, fxRowY + 56, cw - 48, 42, '玩法教学（重温 7 步互动教学）', '#E0F2FE', '#0284C7', 14.5)
       this.addHit('set_tutorial', cx + 24, fxRowY + 56, cw - 48, 42, () => this.startOnboardingBoard(true))
     } else if (this.modal === 'checkin') {
       const { state: ciState, canClaimToday, nextReward } = getCheckInLoopStatus()
       ctx.font = this.fDisp(20, 900)
       ctx.fillStyle = '#4E342E'
-      ctx.fillText('📅 7 日循环签到', W / 2, cy + 32)
+      ctx.fillText('7 日循环签到', W / 2, cy + 32)
       ctx.font = this.fBody(12.5, 700)
       ctx.fillStyle = '#795548'
       ctx.fillText(`第 ${ciState.cycle} 轮（已签 ${ciState.claimedDaysInCycle}/7 天） · 满签领 1150币+3思路+3查找`, W / 2, cy + 58)
@@ -3155,10 +3166,8 @@ export class MaomaoCanvasApp {
       }
       ctx.restore()
 
-      // Crown icon above ribbon
-      ctx.font = '900 24px sans-serif'
-      ctx.textAlign = 'center'
-      ctx.fillText('👑', W / 2, cy + 14)
+      // Vector crown icon above ribbon (zero-emoji)
+      drawVectorSpark(ctx, 'crown', W / 2, cy + 12, 24, 0, 1)
       // Red-gold ribbon banner
       const ribW = 200
       const ribX = W / 2 - ribW / 2
@@ -3202,8 +3211,8 @@ export class MaomaoCanvasApp {
       // 4. Compact streak bar (14px above & below)
       const curStreak = this.player.data.winStreak
       const bestStreak = Math.max(curStreak, this.player.data.bestStreak || 0)
-      this.drawPillText(cx + 24, cy + 306, cw - 48, 30, `   连胜 ${curStreak}  ｜  🏆 最高 ${bestStreak}`, '#FEF3C7', '#B45309', 13.5)
-      drawUiIcon(ctx, 'streak', W / 2 - 72, cy + 321, 18)
+      this.drawPillText(cx + 24, cy + 306, cw - 48, 30, `   连胜 ${curStreak}  ｜  最高 ${bestStreak}`, '#FEF3C7', '#B45309', 13.5)
+      drawUiIcon(ctx, 'streak', W / 2 - 64, cy + 321, 18)
 
       // 5. Standalone treasure chest card (warm-white card, padding 12px 14px, 14px above & below)
       const chestProg = this.player.data.chestProgress
@@ -3255,7 +3264,7 @@ export class MaomaoCanvasApp {
       // 6. Optional daily first-win bonus banner (only when ad available)
       let btnY = cy + 418
       if (this.lastFirstWinToday && !this.claimedFirstWinAd && isRewardedAdAvailable()) {
-        this.drawPillText(cx + 20, btnY, cw - 40, 36, '🌟 今日首胜 +60🪙 · 看视频再领 +60🪙', '#FEF3C7', '#B45309', 14)
+        this.drawPillText(cx + 20, btnY, cw - 40, 36, '今日首胜 +60· 看视频再领 +60', '#FEF3C7', '#B45309', 14)
         this.addHit('win_first_ad', cx + 20, btnY, cw - 40, 36, () => {
           this.runRewardedAd('first_win_double', () => {
             this.claimedFirstWinAd = true
@@ -3292,7 +3301,7 @@ export class MaomaoCanvasApp {
       ctx.stroke()
       ctx.textAlign = 'center'
       ctx.font = '700 18px sans-serif'
-      ctx.fillText('📤', shX + shW / 2 + 1, shY + 20)
+      ctx.fillText('', shX + shW / 2 + 1, shY + 20)
       ctx.font = this.fBody(12, 800)
       ctx.fillStyle = '#1565C0'
       ctx.fillText('分享', shX + shW / 2 + 1, shY + 41)
@@ -3387,7 +3396,7 @@ export class MaomaoCanvasApp {
         ctx.fillStyle = '#FFFFFF'
         ctx.font = this.fDisp(19, 900)
         ctx.textAlign = 'center'
-        ctx.fillText(this.claimed10x ? '已领 10 倍奖励' : '🎬 10 倍奖励  +50🪙', 0, 1)
+        ctx.fillText(this.claimed10x ? '已领 10 倍奖励' : '10 倍奖励  +50', 0, 1)
         ctx.restore()
         this.addHit('win_10x', cx + 20, heroY, heroW, heroH + 6, () => {
           if (this.claimed10x) return
@@ -3424,7 +3433,7 @@ export class MaomaoCanvasApp {
         this.player.save()
         if (this.level) this.startLevel(this.level.id, this.isDaily, true, true)
       })
-      this.drawPillText(cx + 24, rY + 56, cw - 48, 42, '🏠 回主页', '#F1F5F9', '#5D4037', 15)
+      this.drawPillText(cx + 24, rY + 56, cw - 48, 42, '回主页', '#F1F5F9', '#5D4037', 15)
       this.addHit('revive_home', cx + 24, rY + 56, cw - 48, 42, () => {
         this.player.data.winStreak = 0
         this.player.save()
@@ -3439,7 +3448,7 @@ export class MaomaoCanvasApp {
       const adOk = isRewardedAdAvailable()
       ctx.font = this.fBody(20, 800)
       ctx.fillStyle = '#4E342E'
-      ctx.fillText('⚡ 补充体力', W / 2, cy + 44)
+      ctx.fillText('补充体力', W / 2, cy + 44)
       ctx.font = this.fBody(13.5, 600)
       ctx.fillStyle = '#5D4037'
       ctx.fillText(`当前 ${st.current}/${MAX_STAMINA} · 每5分钟恢复2点 · 通关全额退体力`, W / 2, cy + 84)
@@ -3460,7 +3469,7 @@ export class MaomaoCanvasApp {
           cy + 124,
           cw - 48,
           46,
-          isFull ? `体力已满（${MAX_STAMINA}/${MAX_STAMINA}）` : `🎬 看视频免费领 +${AD_REFILL_AMOUNT} 体力`,
+          isFull ? `体力已满（${MAX_STAMINA}/${MAX_STAMINA}）` : `看视频免费领 +${AD_REFILL_AMOUNT} 体力`,
           isFull ? '#CBD5E1' : '#FF7A1A',
           '#FFFFFF',
           16.5
@@ -3470,7 +3479,7 @@ export class MaomaoCanvasApp {
           this.runRewardedAd('energy', () => {
             this.player.data.stamina = addStaminaOverhaul(AD_REFILL_AMOUNT)
             this.player.save()
-            finishRefill(`⚡ 已补充 +${AD_REFILL_AMOUNT} 体力！`)
+            finishRefill(`已补充 +${AD_REFILL_AMOUNT} 体力！`)
           })
         })
       } else {
@@ -3482,7 +3491,7 @@ export class MaomaoCanvasApp {
           46,
           isFull
             ? `体力已满（${MAX_STAMINA}/${MAX_STAMINA}）`
-            : `🎁 每日免费领 +${DAILY_FREE_REFILL_AMOUNT} 体力（剩 ${st.freeRefillLeft}/${DAILY_FREE_REFILL_LIMIT} 次）`,
+            : `每日免费领 +${DAILY_FREE_REFILL_AMOUNT} 体力（剩 ${st.freeRefillLeft}/${DAILY_FREE_REFILL_LIMIT} 次）`,
           canFree ? '#52D938' : '#CBD5E1',
           '#FFFFFF',
           15
@@ -3496,7 +3505,7 @@ export class MaomaoCanvasApp {
           if (res.ok) {
             this.player.data.stamina = res.current
             this.player.save()
-            finishRefill(`🎁 免费领取 +${DAILY_FREE_REFILL_AMOUNT} 体力成功！`)
+            finishRefill(`免费领取 +${DAILY_FREE_REFILL_AMOUNT} 体力成功！`)
           }
         })
       }
@@ -3507,7 +3516,7 @@ export class MaomaoCanvasApp {
         cy + 186,
         cw - 48,
         46,
-        `🪙 ${COIN_REFILL_COST} 金币兑换 +${COIN_REFILL_AMOUNT} 体力`,
+        `${COIN_REFILL_COST} 金币兑换 +${COIN_REFILL_AMOUNT} 体力`,
         canCoin ? '#F59E0B' : '#CBD5E1',
         '#FFFFFF',
         16
@@ -3524,7 +3533,7 @@ export class MaomaoCanvasApp {
         this.player.addCoins(-COIN_REFILL_COST)
         this.player.data.stamina = addStaminaOverhaul(COIN_REFILL_AMOUNT)
         this.player.save()
-        finishRefill(`⚡ 已兑换 +${COIN_REFILL_AMOUNT} 体力！`)
+        finishRefill(`已兑换 +${COIN_REFILL_AMOUNT} 体力！`)
       })
     } else if (this.modal === 'pause') {
       ctx.font = this.fBody(20, 800)
@@ -3648,7 +3657,7 @@ export class MaomaoCanvasApp {
     } else if (this.modal === 'guide') {
       ctx.font = this.fBody(20, 800)
       ctx.fillStyle = '#4E342E'
-      ctx.fillText('🐾 萌宠推理规则', W / 2, cy + 36)
+      ctx.fillText('萌宠推理规则', W / 2, cy + 36)
       const rules = [
         { k: '核心规则', v: '每个色块、每行、每列都只藏着 1 只萌宠。' },
         { k: '互不相邻', v: '任意两只萌宠周围 8 格（含斜角）不能相邻。' },
@@ -3693,7 +3702,7 @@ export class MaomaoCanvasApp {
       const canClaimNow = !st.claimed && st.eligible
       ctx.font = this.fBody(20, 800)
       ctx.fillStyle = '#4E342E'
-      ctx.fillText('🎁 添加桌面 / 我的小程序', W / 2, cy + 36)
+      ctx.fillText('添加桌面 / 我的小程序', W / 2, cy + 36)
       ctx.font = this.fBody(14, 700)
       ctx.fillStyle = '#E65100'
       ctx.fillText(`完成 3 步立得：${SHORTCUT_REWARD_V2.label}`, W / 2, cy + 64)
@@ -3734,7 +3743,7 @@ export class MaomaoCanvasApp {
         ctx.stroke()
         ctx.fillStyle = '#FFFFFF'
         ctx.font = this.fBody(14, 800)
-        ctx.fillText('🎁 立即领取 +500 金币 + 1 思路 + 1 查找', W / 2, btnY + 23)
+        ctx.fillText('立即领取 +500 金币 + 1 思路 + 1 查找', W / 2, btnY + 23)
         this.addHit('desktop_claim', cx + 24, btnY, cw - 48, 51, () => {
           const ok = this.p.isWechat ? claimShortcutReward() : true
           if (!this.p.isWechat) {
@@ -3749,7 +3758,7 @@ export class MaomaoCanvasApp {
             grantPropsWithCap({ logicHints: SHORTCUT_REWARD_V2.logicHints, findCats: SHORTCUT_REWARD_V2.findCats })
             this.spawnFlyCoins(W / 2, btnY, 12)
             this.modal = ''
-            this.showToast(`🎉 添加桌面奖励 ${SHORTCUT_REWARD_V2.label} 已到账！`, '', 3600)
+            this.showToast(`添加桌面奖励 ${SHORTCUT_REWARD_V2.label} 已到账！`, '', 3600)
           }
         })
       } else {
@@ -3802,7 +3811,7 @@ export class MaomaoCanvasApp {
       ctx.font = this.fBody(20, 800)
       ctx.fillStyle = '#4E342E'
       ctx.textAlign = 'center'
-      ctx.fillText('⚡ 自动清格特权', W / 2, cy + 40)
+      ctx.fillText('自动清格特权', W / 2, cy + 40)
       ctx.font = this.fBody(13.5, 600)
       ctx.fillStyle = '#5D4037'
       ctx.fillText('找对萌宠后，自动用丝滑波浪连锁标满', W / 2, cy + 78)
@@ -3813,23 +3822,23 @@ export class MaomaoCanvasApp {
 
       let yPos = cy + 162
       if (ax.canUseDailyFreeTrial) {
-        this.drawPillText(cx + 24, yPos, cw - 48, 46, '🎁 每日免费试用 1 局', '#52D938', '#FFFFFF', 17)
+        this.drawPillText(cx + 24, yPos, cw - 48, 46, '每日免费试用 1 局', '#52D938', '#FFFFFF', 17)
         this.addHit('autox_trial', cx + 24, yPos, cw - 48, 46, () => {
           if (activateDailyFreeTrial()) {
             this.modal = ''
-            this.showToast('🎉 已开启 1 局自动清格，找对猫立刻体验满盘连锁炸 ×！', '', 3200)
+            this.showToast('已开启 1 局自动清格，找对猫立刻体验满盘连锁炸 ×！', '', 3200)
           }
         })
         yPos += 58
       }
 
       if (adOk) {
-        this.drawPillText(cx + 24, yPos, cw - 48, 44, `🎬 看视频免费领 ${AUTO_X_ROUNDS_PER_UNLOCK} 局`, '#FF7A1A', '#FFFFFF', 16)
+        this.drawPillText(cx + 24, yPos, cw - 48, 44, `看视频免费领 ${AUTO_X_ROUNDS_PER_UNLOCK} 局`, '#FF7A1A', '#FFFFFF', 16)
         this.addHit('autox_ad', cx + 24, yPos, cw - 48, 44, () => {
           this.runRewardedAd('auto_x', () => {
             const left = grantAutoXRounds(AUTO_X_ROUNDS_PER_UNLOCK)
             this.modal = ''
-            this.showToast(`⚡ 已领取 ${AUTO_X_ROUNDS_PER_UNLOCK} 局自动清格（当前共 ${left} 局）！`, '', 3200)
+            this.showToast(`已领取 ${AUTO_X_ROUNDS_PER_UNLOCK} 局自动清格（当前共 ${left} 局）！`, '', 3200)
           })
         })
         yPos += 52
@@ -3840,7 +3849,7 @@ export class MaomaoCanvasApp {
         yPos,
         cw - 48,
         44,
-        `🪙 ${AUTO_X_COIN_COST} 金币开启 ${AUTO_X_ROUNDS_PER_UNLOCK} 局`,
+        `${AUTO_X_COIN_COST} 金币开启 ${AUTO_X_ROUNDS_PER_UNLOCK} 局`,
         canAfford ? '#F59E0B' : '#CBD5E1',
         '#FFFFFF',
         16
@@ -3853,26 +3862,26 @@ export class MaomaoCanvasApp {
         this.player.addCoins(-AUTO_X_COIN_COST)
         const left = grantAutoXRounds(AUTO_X_ROUNDS_PER_UNLOCK)
         this.modal = ''
-        this.showToast(`⚡ 已开启 ${AUTO_X_ROUNDS_PER_UNLOCK} 局自动清格（当前共 ${left} 局）！`, '', 3200)
+        this.showToast(`已开启 ${AUTO_X_ROUNDS_PER_UNLOCK} 局自动清格（当前共 ${left} 局）！`, '', 3200)
       })
     } else if (this.modal === 'devMenu') {
       ctx.font = this.fBody(19, 800)
       ctx.fillStyle = '#4E342E'
       ctx.textAlign = 'center'
-      ctx.fillText('🛠 内部开发者调试面板', W / 2, cy + 36)
-      this.drawPillText(cx + 24, cy + 66, cw - 48, 42, '⚡ 一键回满体力（30/30）', '#52D938', '#FFFFFF', 15)
+      ctx.fillText('内部开发者调试面板', W / 2, cy + 36)
+      this.drawPillText(cx + 24, cy + 66, cw - 48, 42, '一键回满体力（30/30）', '#52D938', '#FFFFFF', 15)
       this.addHit('dev_stamina', cx + 24, cy + 66, cw - 48, 42, () => {
         this.player.data.stamina = addStaminaOverhaul(MAX_STAMINA)
         this.player.save()
-        this.showToast('⚡ 体力已回满 30/30')
+        this.showToast('体力已回满 30/30')
       })
-      this.drawPillText(cx + 24, cy + 118, cw - 48, 42, '🪙 增加 +1000 金币', '#F59E0B', '#FFFFFF', 15)
+      this.drawPillText(cx + 24, cy + 118, cw - 48, 42, '增加 +1000 金币', '#F59E0B', '#FFFFFF', 15)
       this.addHit('dev_coins', cx + 24, cy + 118, cw - 48, 42, () => {
         this.player.addCoins(1000)
-        this.showToast('🪙 已增加 +1000 金币')
+        this.showToast('已增加 +1000 金币')
       })
       // Arbitrary level jump (1-1000) + Quick jump chips: Lv 27 / Lv 350 (10x10) / Lv 1000
-      this.drawPillText(cx + 24, cy + 168, cw - 48, 38, '🔢 输入任意关卡号跳转（1–1000）', '#EDE9FE', '#6D28D9', 14)
+      this.drawPillText(cx + 24, cy + 168, cw - 48, 38, '输入任意关卡号跳转（1–1000）', '#EDE9FE', '#6D28D9', 14)
       this.addHit('dev_jump_input', cx + 24, cy + 168, cw - 48, 38, () => {
         const applyJump = (val: string | null) => {
           const lv = Math.max(1, Math.min(TOTAL_LEVELS, Math.floor(Number(val) || 0)))
@@ -3881,7 +3890,7 @@ export class MaomaoCanvasApp {
           this.player.data.savedRun = null
           this.player.save()
           this.modal = ''
-          this.showToast(`🚀 已跳转至第 ${lv} 关`)
+          this.showToast(`已跳转至第 ${lv} 关`)
         }
         const wxAny = (globalThis as any).wx
         if (this.p.isWechat && wxAny && typeof wxAny.showModal === 'function') {
@@ -3911,25 +3920,27 @@ export class MaomaoCanvasApp {
           this.player.data.savedRun = null
           this.player.save()
           this.modal = ''
-          this.showToast(`🚀 已跳转至第 ${j.lv} 关`)
+          this.showToast(`已跳转至第 ${j.lv} 关`)
         })
       })
-      this.drawPillText(cx + 24, cy + 262, cw - 48, 42, '🔄 重置本地存档（测试用）', '#FEE2E2', '#DC2626', 15)
+      this.drawPillText(cx + 24, cy + 262, cw - 48, 42, '重置本地存档（测试用）', '#FEE2E2', '#DC2626', 15)
       this.addHit('dev_reset', cx + 24, cy + 262, cw - 48, 42, () => {
         this.player.clearSave()
         this.player.data.stamina = addStaminaOverhaul(MAX_STAMINA)
         this.modal = ''
-        this.showToast('🔄 存档已重置，进入第 0 关教学')
+        this.showToast('存档已重置，进入第 0 关教学')
         this.startOnboardingBoard(false)
       })
     } else if (this.modal === 'featureUnlock' && this.activeUnlockCard) {
       const uc = this.activeUnlockCard
-      ctx.font = '900 44px sans-serif'
+      if (uc.key === 'logic_hint') drawUiIcon(ctx, 'hint', W / 2, cy + 52, 42)
+      else if (uc.key === 'find_cat') drawUiIcon(ctx, 'find', W / 2, cy + 52, 42)
+      else if (uc.key === 'auto_clear_x') drawUiIcon(ctx, 'energy', W / 2, cy + 52, 42)
+      else drawVectorSpark(ctx, 'star', W / 2, cy + 52, 34, 0, 1)
       ctx.textAlign = 'center'
-      ctx.fillText(uc.icon, W / 2, cy + 56)
       ctx.font = this.fBody(20, 900)
       ctx.fillStyle = '#EA580C'
-      ctx.fillText('🎉 新功能解锁！', W / 2, cy + 104)
+      ctx.fillText('新功能解锁！', W / 2, cy + 104)
       ctx.font = this.fBody(17, 800)
       ctx.fillStyle = '#4E342E'
       ctx.fillText(uc.title, W / 2, cy + 136)

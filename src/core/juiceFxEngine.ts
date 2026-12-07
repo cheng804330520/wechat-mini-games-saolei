@@ -35,9 +35,9 @@ const STORAGE_KEY_FX_MODE = 'maomao_juice_fx_mode_v1';
 const STORAGE_KEY_STAGE_ON = 'maomao_top_pet_stage_on_v1';
 
 export const JUICE_FX_LABELS: Record<JuiceFxMode, string> = {
-  rainbow: '🌈 彩虹冲击波',
-  candy: '🍬 果冻大爆破',
-  lightning: '⚡ 雷霆闪电链',
+  rainbow: '彩虹冲击波',
+  candy: '果冻大爆破',
+  lightning: '雷霆闪电链',
 };
 
 export function getJuiceFxMode(): JuiceFxMode {
@@ -230,14 +230,14 @@ export class JuiceFxEngine {
       this.shakeMag = 5.5;
       this.shockwaves.push({ x: center.x, y: center.y, r: 10, maxR: boardSpan * 0.62, color: '#f472b6', life: 1, width: 16 });
       this.spawnParticles(center.x, center.y, 38, ['#ff6b9d', '#ffd93d', '#6bcb77', '#4d96ff', '#c084fc'], 9.5, 'circle');
-      this.floatingTexts.push({ x: center.x, y: center.y - 18, text: '🍬 甜甜大爆破!', color: '#db2777', life: 1 });
+      this.floatingTexts.push({ x: center.x, y: center.y - 18, text: '甜甜大爆破!', color: '#db2777', life: 1 });
     } else if (this.mode === 'lightning') {
       this.hitStopFrames = 3; // 约 45ms 顿帧强击打感
       this.shakeTime = 14;
       this.shakeMag = 8;
       this.shockwaves.push({ x: center.x, y: center.y, r: 10, maxR: boardSpan * 0.5, color: '#38bdf8', life: 1, width: 9 });
       this.spawnParticles(center.x, center.y, 30, ['#fef08a', '#38bdf8', '#ffffff', '#818cf8'], 10.5, 'spark');
-      this.floatingTexts.push({ x: center.x, y: center.y - 18, text: '⚡ 雷霆连锁!', color: '#0284c7', life: 1 });
+      this.floatingTexts.push({ x: center.x, y: center.y - 18, text: '雷霆连锁!', color: '#0284c7', life: 1 });
     }
 
     // 32ms 波浪式多米诺自动清格
@@ -278,7 +278,7 @@ export class JuiceFxEngine {
       this.pendingTimers.push(timer);
     });
     const textTimer = setTimeout(() => {
-      this.floatingTexts.push({ x: boardCenter.x, y: boardCenter.y, text: '🎉 满盘狂欢通关!', color: '#f97316', life: 1.4, big: true });
+      this.floatingTexts.push({ x: boardCenter.x, y: boardCenter.y, text: '满盘狂欢通关!', color: '#f97316', life: 1.4, big: true });
     }, 320);
     this.pendingTimers.push(textTimer);
   }

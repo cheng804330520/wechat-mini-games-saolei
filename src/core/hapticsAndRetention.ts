@@ -80,7 +80,7 @@ export function shouldShowStreakExitGuard(currentStreak: number, hasProgressInLe
 /**
  * 色盲/花纹辅助模式：为 10 种色块提供高辨识度角标符号（开启后显示在格子左上角微弱水印）
  */
-export const COLORBLIND_SYMBOLS = ['●', '▲', '■', '★', '♦', '♥', '✚', '◆', '☀', '✿'];
+export const COLORBLIND_SYMBOLS = ['●', '▲', '■', '', '', '', '', '◆', '', ''];
 
 export function getColorblindSymbol(regionId: number): string {
   return COLORBLIND_SYMBOLS[((regionId % COLORBLIND_SYMBOLS.length) + COLORBLIND_SYMBOLS.length) % COLORBLIND_SYMBOLS.length];
