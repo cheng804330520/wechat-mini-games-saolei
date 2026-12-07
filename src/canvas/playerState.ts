@@ -1,6 +1,13 @@
 import { claimTodayCheckIn, getCheckInLoopStatus } from '@/core/checkinLoopManager'
 import { ENERGY_REGEN_MS } from '@/core/config'
 import {
+  addStamina as addStaminaV2,
+  MAX_STAMINA as MAX_STAMINA_V2,
+  refundStaminaOnWin,
+  spendStaminaForLevel,
+  syncAndGetStamina
+} from '@/core/staminaOverhaul'
+import {
   applyCoinDelta,
   applyStaminaDelta,
   chargeStaminaIfNewRun,
@@ -178,31 +185,28 @@ export class PlayerState {
   }
 
   addStamina(delta: number): { changed: number; capped: boolean } {
-    const res = applyStaminaDelta(this.data, delta)
-    if (this.data.stamina >= MAX_STAMINA) this.data.lastEnergyTs = Date.now()
+    const before = syncAndGetStamina().current
+    const after = addStaminaV2(delta)
+    this.data.stamina = after
     this.save()
-    return res
+    return { changed: after - before, capped: after >= MAX_STAMINA_V2 }
   }
 
   syncEnergy() {
-    if (this.data.stamina >= MAX_STAMINA) {
-      this.data.lastEnergyTs = Date.now()
-      return
-    }
-    const now = Date.now()
-    const elapsed = now - this.data.lastEnergyTs
-    const gained = Math.floor(elapsed / ENERGY_REGEN_MS)
-    if (gained > 0) {
-      applyStaminaDelta(this.data, gained)
-      this.data.lastEnergyTs = now - (elapsed % ENERGY_REGEN_MS)
-      this.save()
-    }
+    this.data.stamina = syncAndGetStamina().current
   }
 
   chargeForLevel(levelId: number): boolean {
-    this.syncEnergy()
-    const ok = chargeStaminaIfNewRun(this.data, levelId)
-    if (ok) this.save()
+    if (this.data.chargedLevelId === levelId) {
+      this.syncEnergy()
+      return true
+    }
+    const ok = spendStaminaForLevel()
+    this.data.stamina = syncAndGetStamina().current
+    if (ok) {
+      this.data.chargedLevelId = levelId
+      this.save()
+    }
     return ok
   }
 
@@ -284,6 +288,8 @@ export class PlayerState {
     }
     const beforeHints = this.data.hints
     const res = settleLevelVictory(this.data)
+    // v1.0.5: Full stamina refund (+2) on victory!
+    this.data.stamina = refundStaminaOnWin()
     if (this.data.winStreak > (this.data.bestStreak || 0)) {
       this.data.bestStreak = this.data.winStreak
     }

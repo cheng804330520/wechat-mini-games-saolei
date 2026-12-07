@@ -6,7 +6,18 @@ import {
 } from '@/core/ageRatingCompliance'
 import { CHECKIN_7DAY_REWARDS as CHECKIN_LOOP_REWARDS, getCheckInLoopStatus } from '@/core/checkinLoopManager'
 import { BG_THEMES } from '@/core/config'
-import { MAX_STAMINA } from '@/core/economyAndState'
+import { SecretTapDetector } from '@/core/devSecretMenu'
+import {
+  AD_REFILL_AMOUNT,
+  addStamina as addStaminaOverhaul,
+  claimDailyFreeStamina,
+  COIN_REFILL_AMOUNT,
+  COIN_REFILL_COST,
+  DAILY_FREE_REFILL_AMOUNT,
+  DAILY_FREE_REFILL_LIMIT,
+  MAX_STAMINA,
+  syncAndGetStamina
+} from '@/core/staminaOverhaul'
 import { mountTransparentGameClubOver, setGameClubOverlayVisible } from '@/core/gameClubCloudOverlay'
 import { GameEngine } from '@/core/gameEngine'
 import { isRewardedAdAvailable, showRewardedVideoAd } from '@/core/wxAdComplianceWrapper'
@@ -151,7 +162,8 @@ export class MaomaoCanvasApp {
     | 'energy'
     | 'desktopReward'
     | 'ageRating'
-    | 'autoXModal' = ''
+    | 'autoXModal'
+    | 'devMenu' = ''
   private pendingBuySkin: SkinItem | null = null
   private pendingNextLevel: number | null = null
   private activeSkinTab: 'all' | SkinSeriesId = 'all'
@@ -227,6 +239,7 @@ export class MaomaoCanvasApp {
   private comboBadgeUntil = 0
   private stageCenter = { x: 188, y: 180 }
   private waveFlashCells = new Map<string, number>()
+  private devTapDetector = new SecretTapDetector(7, 2500)
 
   private hitRects: HitRect[] = []
   private particles: Particle[] = []
@@ -1435,8 +1448,8 @@ export class MaomaoCanvasApp {
       this.startOnboardingBoard(true)
     })
 
-    // Center streak badge + compact .home-center-bundle (Logo min(56%, 208px) + 168px pet + candy CTA)
-    this.drawPillText(W / 2 - 96, top + 44, 192, 26, `连胜 ${this.player.data.winStreak % 3}/3 送体力 +2`, 'rgba(255,255,255,0.92)', '#C24D00', 13.5)
+    // Center streak badge -> v1.0.5 stamina-refund banner
+    this.drawPillText(W / 2 - 114, top + 44, 228, 26, '⚡ 通关全额返还体力 · 失误才扣哦~', 'rgba(255,255,255,0.92)', '#C24D00', 12.5)
 
     const bundleTop = Math.max(150, top + 126)
     const logoImg = this.assets.getUiImage('logo_maomao')
@@ -2620,6 +2633,13 @@ export class MaomaoCanvasApp {
     } else if (this.modal === 'settings') {
       ctx.font = '800 18px sans-serif'
       ctx.fillText('游戏设置', W / 2, cy + 32)
+      // Hidden 7-tap developer debug menu trigger on title (invisible to normal players)
+      this.addHit('dev_secret_tap', W / 2 - 70, cy + 12, 140, 36, () => {
+        if (this.devTapDetector.onTap()) {
+          this.modal = 'devMenu'
+          this.showToast('🛠 已进入内部调试面板')
+        }
+      })
       const rows: { label: string; on: boolean; toggle: () => void }[] = [
         {
           label: '背景音乐',
@@ -2807,14 +2827,17 @@ export class MaomaoCanvasApp {
       // 2. Centered large 20-frame live pet
       this.drawPet(this.player.data.equippedPet, W / 2, cy + 124, 114, false, false, 0, 0, this.shopPreviewSprite)
 
-      // 3. Level title + Streak badge (current / best) + Chest progress bar
+      // 3. Level title + Stamina refund notice + Streak badge + Chest progress bar
       ctx.font = this.fDisp(20, 900)
       ctx.fillStyle = '#4E342E'
-      ctx.fillText(`第 ${this.level?.id} 关 通关！`, W / 2, cy + 190)
+      ctx.fillText(`第 ${this.level?.id} 关 通关！`, W / 2, cy + 184)
+      ctx.font = this.fBody(12.5, 800)
+      ctx.fillStyle = '#16A34A'
+      ctx.fillText('⚡ 完美通关！已返还 2 体力', W / 2, cy + 202)
 
       const curStreak = this.player.data.winStreak
       const bestStreak = Math.max(curStreak, this.player.data.bestStreak || 0)
-      this.drawPillText(cx + 28, cy + 206, cw - 56, 28, `🏆 当前连胜：${curStreak}  |  最高连胜：${bestStreak}`, '#FEF3C7', '#B45309', 14)
+      this.drawPillText(cx + 28, cy + 214, cw - 56, 26, `🏆 当前连胜：${curStreak}  |  最高连胜：${bestStreak}`, '#FEF3C7', '#B45309', 13.5)
 
       const chestProg = this.player.data.chestProgress
       const remainChest = Math.max(0, 5 - chestProg)
@@ -3008,41 +3031,99 @@ export class MaomaoCanvasApp {
         healingAudio.playBgm('home')
       })
     } else if (this.modal === 'energy') {
-      const isFull = this.player.data.stamina >= MAX_STAMINA
+      const st = syncAndGetStamina()
+      this.player.data.stamina = st.current
+      const isFull = st.current >= MAX_STAMINA
       const adOk = isRewardedAdAvailable()
       ctx.font = this.fBody(20, 800)
       ctx.fillStyle = '#4E342E'
-      ctx.fillText('体力状态', W / 2, cy + 62)
-      ctx.font = this.fBody(14, 600)
+      ctx.fillText('⚡ 补充体力', W / 2, cy + 44)
+      ctx.font = this.fBody(13.5, 600)
       ctx.fillStyle = '#5D4037'
-      ctx.fillText(`当前 ${this.player.data.stamina}/${MAX_STAMINA} · 每5分钟恢复1点（上限16）`, W / 2, cy + 112)
+      ctx.fillText(`当前 ${st.current}/${MAX_STAMINA} · 每5分钟恢复2点 · 通关全额退体力`, W / 2, cy + 84)
+
+      const finishRefill = (msg: string) => {
+        const targetLv = this.pendingNextLevel
+        this.pendingNextLevel = null
+        this.modal = ''
+        this.showToast(msg)
+        if (targetLv !== null) {
+          this.startLevel(targetLv, false)
+        }
+      }
+
       if (adOk) {
         this.drawPillText(
           cx + 24,
-          cy + 172,
+          cy + 124,
           cw - 48,
           46,
-          isFull ? '体力已满（16/16）' : '看视频领体力 (+6)',
+          isFull ? `体力已满（${MAX_STAMINA}/${MAX_STAMINA}）` : `🎬 看视频免费领 +${AD_REFILL_AMOUNT} 体力`,
           isFull ? '#CBD5E1' : '#FF7A1A',
-          '#FFFFFF'
+          '#FFFFFF',
+          16.5
         )
-        this.addHit('energy_ad', cx + 24, cy + 172, cw - 48, 46, () => {
+        this.addHit('energy_ad', cx + 24, cy + 124, cw - 48, 46, () => {
           if (isFull) return
           this.runRewardedAd('energy', () => {
-            this.player.addStamina(6)
-            const targetLv = this.pendingNextLevel
-            this.pendingNextLevel = null
-            this.modal = ''
-            this.showToast('体力已补充！')
-            if (targetLv !== null) {
-              this.startLevel(targetLv, false)
-            }
+            this.player.data.stamina = addStaminaOverhaul(AD_REFILL_AMOUNT)
+            this.player.save()
+            finishRefill(`⚡ 已补充 +${AD_REFILL_AMOUNT} 体力！`)
           })
         })
       } else {
-        this.drawPillText(cx + 24, cy + 172, cw - 48, 46, '我知道了', '#52D938', '#FFFFFF', 17)
-        this.addHit('energy_ok', cx + 24, cy + 172, cw - 48, 46, () => { this.modal = '' })
+        const canFree = !isFull && st.freeRefillLeft > 0
+        this.drawPillText(
+          cx + 24,
+          cy + 124,
+          cw - 48,
+          46,
+          isFull
+            ? `体力已满（${MAX_STAMINA}/${MAX_STAMINA}）`
+            : `🎁 每日免费领 +${DAILY_FREE_REFILL_AMOUNT} 体力（剩 ${st.freeRefillLeft}/${DAILY_FREE_REFILL_LIMIT} 次）`,
+          canFree ? '#52D938' : '#CBD5E1',
+          '#FFFFFF',
+          15
+        )
+        this.addHit('energy_free', cx + 24, cy + 124, cw - 48, 46, () => {
+          if (!canFree) {
+            this.showToast(isFull ? '体力已满，无需补充~' : '今日免费领取次数已用完，可用金币兑换哦~')
+            return
+          }
+          const res = claimDailyFreeStamina()
+          if (res.ok) {
+            this.player.data.stamina = res.current
+            this.player.save()
+            finishRefill(`🎁 免费领取 +${DAILY_FREE_REFILL_AMOUNT} 体力成功！`)
+          }
+        })
       }
+
+      const canCoin = !isFull && this.player.data.coins >= COIN_REFILL_COST
+      this.drawPillText(
+        cx + 24,
+        cy + 186,
+        cw - 48,
+        46,
+        `🪙 ${COIN_REFILL_COST} 金币兑换 +${COIN_REFILL_AMOUNT} 体力`,
+        canCoin ? '#F59E0B' : '#CBD5E1',
+        '#FFFFFF',
+        16
+      )
+      this.addHit('energy_coin', cx + 24, cy + 186, cw - 48, 46, () => {
+        if (isFull) {
+          this.showToast('体力已满，无需补充~')
+          return
+        }
+        if (this.player.data.coins < COIN_REFILL_COST) {
+          this.showToast(`金币不足（需要 ${COIN_REFILL_COST} 金币）`)
+          return
+        }
+        this.player.addCoins(-COIN_REFILL_COST)
+        this.player.data.stamina = addStaminaOverhaul(COIN_REFILL_AMOUNT)
+        this.player.save()
+        finishRefill(`⚡ 已兑换 +${COIN_REFILL_AMOUNT} 体力！`)
+      })
     } else if (this.modal === 'pause') {
       ctx.font = this.fBody(20, 800)
       ctx.fillStyle = '#4E342E'
@@ -3380,6 +3461,48 @@ export class MaomaoCanvasApp {
           this.showToast(`⚡ 已开启 ${AUTO_X_ROUNDS_PER_UNLOCK} 局自动清格（当前共 ${left} 局）！`, '', 3200)
         })
       }
+    } else if (this.modal === 'devMenu') {
+      ctx.font = this.fBody(19, 800)
+      ctx.fillStyle = '#4E342E'
+      ctx.textAlign = 'center'
+      ctx.fillText('🛠 内部开发者调试面板', W / 2, cy + 36)
+      this.drawPillText(cx + 24, cy + 66, cw - 48, 42, '⚡ 一键回满体力（30/30）', '#52D938', '#FFFFFF', 15)
+      this.addHit('dev_stamina', cx + 24, cy + 66, cw - 48, 42, () => {
+        this.player.data.stamina = addStaminaOverhaul(MAX_STAMINA)
+        this.player.save()
+        this.showToast('⚡ 体力已回满 30/30')
+      })
+      this.drawPillText(cx + 24, cy + 118, cw - 48, 42, '🪙 增加 +1000 金币', '#F59E0B', '#FFFFFF', 15)
+      this.addHit('dev_coins', cx + 24, cy + 118, cw - 48, 42, () => {
+        this.player.addCoins(1000)
+        this.showToast('🪙 已增加 +1000 金币')
+      })
+      // Quick jump chips: Lv 27 / Lv 350 (10x10) / Lv 1000
+      const jw = (cw - 64) / 3
+      const jumps = [
+        { lv: 27, lbl: '跳第27关' },
+        { lv: 350, lbl: '跳350(10×10)' },
+        { lv: 1000, lbl: '跳1000关' }
+      ]
+      jumps.forEach((j, idx) => {
+        const jx = cx + 24 + idx * (jw + 8)
+        this.drawPillText(jx, cy + 170, jw, 40, j.lbl, '#E0F2FE', '#0284C7', 12.5)
+        this.addHit(`dev_jump_${j.lv}`, jx, cy + 170, jw, 40, () => {
+          this.player.data.currentLevel = j.lv
+          this.player.data.savedRun = null
+          this.player.save()
+          this.modal = ''
+          this.showToast(`🚀 已跳转至第 ${j.lv} 关`)
+        })
+      })
+      this.drawPillText(cx + 24, cy + 224, cw - 48, 42, '🔄 重置本地存档（测试用）', '#FEE2E2', '#DC2626', 15)
+      this.addHit('dev_reset', cx + 24, cy + 224, cw - 48, 42, () => {
+        this.player.clearSave()
+        this.player.data.stamina = addStaminaOverhaul(MAX_STAMINA)
+        this.modal = ''
+        this.showToast('🔄 存档已重置，进入第 0 关教学')
+        this.startOnboardingBoard(false)
+      })
     }
   }
 }
