@@ -1,5 +1,5 @@
 import { JELLY_TILES_10 } from '@/core/jellyTilesAndBounce'
-import { PETS_WITH_3F_SET, type Pet3FrameSet } from '@/core/pet60fps3FrameRenderer'
+import { PETS_WITH_3F_SET, PETS_WITH_4F_SPECIAL_SET, type PetFrameSet } from '@/core/petRarity60fpsAnimator'
 import { SKINS_48, SKINS_BY_ID } from '@/data/skinsCatalog48'
 import { ensureSkinsSubpackageLoaded } from '@/data/Sprite20Player'
 import type { PlatformAdapter } from './platform'
@@ -11,7 +11,7 @@ export class AssetStore {
   private tilesCb = new Map<number, HTMLImageElement>()
   private uiImages = new Map<string, HTMLImageElement>()
   private loadingSheets = new Set<string>()
-  private frames3f = new Map<string, Pet3FrameSet>()
+  private frames3f = new Map<string, PetFrameSet>()
   private loading3f = new Set<string>()
   private platform: PlatformAdapter | null = null
   public ready = false
@@ -143,28 +143,30 @@ export class AssetStore {
     return img
   }
 
-  /** Lazy-load native 3D 3-frame PNGs (open/blink/smile) from skins subpackage */
+  /** Lazy-load native 3D 3/4-frame PNGs (open/blink/smile[/special]) from skins subpackage */
   private async ensurePet3Frames(petId: string): Promise<void> {
     if (!this.platform || this.frames3f.has(petId) || this.loading3f.has(petId)) return
     this.loading3f.add(petId)
     try {
       const ok = await ensureSkinsSubpackageLoaded('skins')
       if (!ok) return
-      const [open, blink, smile] = await Promise.all([
+      const hasSpecial = PETS_WITH_4F_SPECIAL_SET.has(petId)
+      const [open, blink, smile, special] = await Promise.all([
         this.platform.createImage(`subpackages/skins/pets_3f/${petId}_open.png`).catch(() => null),
         this.platform.createImage(`subpackages/skins/pets_3f/${petId}_blink.png`).catch(() => null),
-        this.platform.createImage(`subpackages/skins/pets_3f/${petId}_smile.png`).catch(() => null)
+        this.platform.createImage(`subpackages/skins/pets_3f/${petId}_smile.png`).catch(() => null),
+        hasSpecial ? this.platform.createImage(`subpackages/skins/pets_3f/${petId}_special.png`).catch(() => null) : Promise.resolve(null)
       ])
       if (open) {
-        this.frames3f.set(petId, { open, blink, smile })
+        this.frames3f.set(petId, { open, blink, smile, special })
       }
     } finally {
       this.loading3f.delete(petId)
     }
   }
 
-  /** Return 3-frame set for upgraded pets (or high-res thumb fallback for others) */
-  getPet3Frames(petId: string): Pet3FrameSet {
+  /** Return 3/4-frame set for upgraded pets (or high-res thumb fallback for others) */
+  getPet3Frames(petId: string): PetFrameSet {
     const id = petId || 'cat'
     if (PETS_WITH_3F_SET.has(id)) {
       const cached = this.frames3f.get(id)

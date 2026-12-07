@@ -150,6 +150,27 @@ export class PlayerState {
 
   // Clear save WITHOUT clearing DAILY_LOCK_STORAGE_KEY (anti-farming)
   clearSave() {
+    // Thoroughly clear ALL maomao_* storage keys (including prop inventory, shown unlocks, stamina, auto-X, etc.)
+    try {
+      const wxAny = (globalThis as any).wx
+      if (wxAny && typeof wxAny.getStorageInfoSync === 'function') {
+        const info = wxAny.getStorageInfoSync()
+        const keys: string[] = Array.isArray(info?.keys) ? info.keys : []
+        for (const k of keys) {
+          if (k.startsWith('maomao_')) {
+            try { wxAny.removeStorageSync(k) } catch {}
+          }
+        }
+      }
+      if (typeof localStorage !== 'undefined') {
+        const keys = Object.keys(localStorage)
+        for (const k of keys) {
+          if (k.startsWith('maomao_')) {
+            try { localStorage.removeItem(k) } catch {}
+          }
+        }
+      }
+    } catch {}
     this.data = { ...DEFAULT_DATA, retention: createDefaultRetentionState(), lastEnergyTs: Date.now() }
     this.platform.storageSet(TUTORIAL_DONE_KEY, '')
     this.save()

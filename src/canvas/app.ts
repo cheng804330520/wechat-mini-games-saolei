@@ -68,7 +68,7 @@ import {
 } from '@/core/juiceFxEngine'
 import { getDailyLevel, getLevelById, getMainLevelSync, TOTAL_LEVELS } from '@/core/levelLoader'
 import { computeBoardTilePetTransform } from '@/core/petAliveAnimator'
-import { Pet60FpsAnimator } from '@/core/pet60fps3FrameRenderer'
+import { PetRarity60FpsAnimator, type PetRarity } from '@/core/petRarity60fpsAnimator'
 import {
   checkNewUnlockForLevel,
   isFeatureUnlocked,
@@ -257,8 +257,8 @@ export class MaomaoCanvasApp {
   private juiceFx = new CinematicJuiceFxEngine()
   private comboBadgeText = ''
   private comboBadgeUntil = 0
-  private homePetAnim = new Pet60FpsAnimator()
-  private victoryPetAnim = new Pet60FpsAnimator()
+  private homePetAnim = new PetRarity60FpsAnimator()
+  private victoryPetAnim = new PetRarity60FpsAnimator()
   private waveFlashCells = new Map<string, number>()
   private cellRevealedAt = new Map<string, number>()
   private devTapDetector = new SecretTapDetector(7, 2500)
@@ -1564,19 +1564,22 @@ export class MaomaoCanvasApp {
     ctx.arc(W / 2, cy, 102, 0, Math.PI * 2)
     ctx.fill()
 
+    const homePetId = this.player.data.equippedPet
+    const homePetRarity = (SKINS_BY_ID[homePetId]?.rarity || 'R') as PetRarity
     this.homePetAnim.renderPortrait(
       ctx,
-      this.assets.getPet3Frames(this.player.data.equippedPet),
+      this.assets.getPet3Frames(homePetId),
+      homePetRarity,
       W / 2,
       cy,
       168,
       this.now,
-      false
+      'home'
     )
     this.addHit('hero_pet', W / 2 - 80, cy - 80, 160, 160, () => {
-      this.homePetAnim.triggerPokeSmile(W / 2, cy)
+      this.homePetAnim.triggerPoke(W / 2, cy, homePetRarity)
       this.vibrate('light')
-      healingAudio.playPetSfx(this.player.data.equippedPet)
+      healingAudio.playPetSfx(homePetId)
     })
 
     // Main 3D warm orange-gold candy CTA button (.home-cta-candy)
@@ -1696,29 +1699,98 @@ export class MaomaoCanvasApp {
 
     const subY = top + 42
 
-    // Compute tight board tray + rule banner + compact single-row strip for Auto-X & Combo Badge
+    // Compute tight board tray + rule banner; Auto-X golden thumb bar sits directly below board
     const maxLv = Math.max(this.player.data.currentLevel, this.player.data.clearedCount + 1)
-    const dockReserve = 104
-    const cardH = 44
     const showAutoX = this.level.id !== 0 && this.onboardingStep === 'DONE' && isFeatureUnlocked('auto_clear_x', maxLv)
-    const stripH = showAutoX ? 34 : 0
+    const dockReserve = showAutoX ? 152 : 104
+    const cardH = 44
     const topStart = subY + 34
-    const maxBoard = Math.min(W - 24, H - topStart - cardH - stripH - 12 - dockReserve)
+    const maxBoard = Math.min(W - 24, H - topStart - cardH - 12 - dockReserve)
     const trayPad = 11
     const trayX = (W - maxBoard) / 2
     const availH = H - topStart - dockReserve
-    const groupH = cardH + stripH + 12 + maxBoard
+    const groupH = cardH + 12 + maxBoard
     const ruleY = topStart + Math.max(0, Math.floor((availH - groupH) * 0.25))
-    const stripY = ruleY + cardH + 6
-    const trayY = ruleY + cardH + stripH + 12
+    const trayY = ruleY + cardH + 12
 
-    // In-game "⚡ 自动清格" commercial privilege pill (left of compact single row, Lv 10+)
+    // In-game "⚡ 自动清格" golden thumb-zone shimmer banner bar (directly below board, Lv 10+)
     if (showAutoX) {
       const axSt = getAutoXStatus()
-      const axW = axSt.isActive ? 124 : 96
-      const axLbl = axSt.isActive ? `⚡ 自动清格(${axSt.remainingRounds}局)` : '⚡ 自动清格'
-      this.drawPillText(12, stripY, axW, 28, axLbl, axSt.isActive ? '#22C55E' : '#FEF3C7', axSt.isActive ? '#FFFFFF' : '#B45309', 12.5)
-      this.addHit('btn_auto_x', 12, stripY, axW, 28, () => {
+      const barW = Math.min(Math.round(W * 0.82), 312)
+      const barH = 38
+      const barX = Math.round((W - barW) / 2)
+      const barY = Math.min(trayY + maxBoard + 10, H - 144)
+      ctx.save()
+      this.roundRect(barX, barY, barW, barH, 19)
+      if (axSt.isActive) {
+        const gAct = ctx.createLinearGradient(barX, barY, barX + barW, barY)
+        gAct.addColorStop(0, '#22C55E')
+        gAct.addColorStop(1, '#10B981')
+        ctx.fillStyle = gAct
+        ctx.fill()
+      } else {
+        const gIdle = ctx.createLinearGradient(barX, barY, barX + barW, barY)
+        gIdle.addColorStop(0, '#FFF5D6')
+        gIdle.addColorStop(1, '#FFE4A3')
+        ctx.fillStyle = gIdle
+        ctx.fill()
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.78)'
+        ctx.lineWidth = 1.5
+        ctx.stroke()
+        // Diagonal white shimmer sweep every 2.8s
+        const p = (this.now % 2800) / 2800
+        if (p < 0.45) {
+          const sx = barX - barW * 0.45 + (p / 0.45) * (barW * 1.9)
+          ctx.save()
+          this.roundRect(barX, barY, barW, barH, 19)
+          ctx.clip()
+          const gShim = ctx.createLinearGradient(sx, barY, sx + barW * 0.42, barY + barH)
+          gShim.addColorStop(0, 'rgba(255,255,255,0)')
+          gShim.addColorStop(0.5, 'rgba(255,255,255,0.65)')
+          gShim.addColorStop(1, 'rgba(255,255,255,0)')
+          ctx.fillStyle = gShim
+          ctx.fillRect(sx, barY, barW * 0.42, barH)
+          ctx.restore()
+        }
+      }
+      // Left text
+      ctx.font = this.fBody(12.5, 800)
+      ctx.fillStyle = axSt.isActive ? '#FFFFFF' : '#92400E'
+      ctx.textAlign = 'left'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(
+        axSt.isActive ? `⚡ 自动清格生效中 · 剩 ${axSt.remainingRounds} 局` : '⚡ 自动清格 · 找猫连锁扫全行',
+        barX + 14,
+        barY + barH / 2
+      )
+      // Right CTA pill
+      const ctaLbl = axSt.isActive
+        ? '续杯 +'
+        : axSt.canDailyFreeTrial
+          ? '免费试'
+          : isRewardedAdAvailable()
+            ? '领3局'
+            : `${AUTO_X_COIN_COST}币领3局`
+      ctx.font = this.fBody(11.5, 900)
+      const ctaW = Math.max(54, Math.ceil(ctx.measureText(ctaLbl).width) + 20)
+      const ctaH = 26
+      const ctaX = barX + barW - ctaW - 6
+      const ctaY = barY + (barH - ctaH) / 2
+      this.roundRect(ctaX, ctaY, ctaW, ctaH, 13)
+      if (axSt.isActive) {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.24)'
+      } else {
+        const gCta = ctx.createLinearGradient(ctaX, ctaY, ctaX + ctaW, ctaY + ctaH)
+        gCta.addColorStop(0, '#F97316')
+        gCta.addColorStop(1, '#EF4444')
+        ctx.fillStyle = gCta
+      }
+      ctx.fill()
+      ctx.fillStyle = '#FFFFFF'
+      ctx.textAlign = 'center'
+      ctx.fillText(ctaLbl, ctaX + ctaW / 2, ctaY + ctaH / 2)
+      ctx.restore()
+      this.addHit('btn_auto_x', barX, barY, barW, barH, () => {
         healingAudio.playSfx('click')
         this.modal = 'autoXModal'
       })
@@ -2008,7 +2080,7 @@ export class MaomaoCanvasApp {
     if (this.comboBadgeText && this.now < this.comboBadgeUntil) {
       const cbW = 124
       const cbX = W - cbW - 12
-      const cbY = showAutoX ? stripY : Math.max(ruleY - 30, top + 42)
+      const cbY = Math.max(ruleY - 30, top + 42)
       this.drawPillText(cbX, cbY, cbW, 28, this.comboBadgeText, '#7C3AED', '#FDE047', 13)
     }
 
@@ -3178,15 +3250,18 @@ export class MaomaoCanvasApp {
       ctx.fillStyle = '#FFFFFF'
       ctx.fillText('获得胜利', W / 2, ribY + 18)
 
-      // 2. Enlarged central hero pet (148x148) with 60FPS smooth breathing + auto smile (forceSmile = true)
+      // 2. Enlarged central hero pet (148x148) with rarity 60FPS dynamic victory celebration (2.4s open <-> smile/special loop)
+      const winPetId = this.player.data.equippedPet
+      const winPetRarity = (SKINS_BY_ID[winPetId]?.rarity || 'R') as PetRarity
       this.victoryPetAnim.renderPortrait(
         ctx,
-        this.assets.getPet3Frames(this.player.data.equippedPet),
+        this.assets.getPet3Frames(winPetId),
+        winPetRarity,
         W / 2,
         petCy,
         148,
         this.now,
-        true
+        'victory'
       )
 
       // 3. Title (24px bold, 16px clear gap below pet) + standalone light-green stamina refund pill (8px below)
