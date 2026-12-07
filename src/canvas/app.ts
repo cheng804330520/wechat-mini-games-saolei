@@ -36,12 +36,22 @@ import {
   TUTORIAL_STEPS,
   type TutorialStepId
 } from '@/core/interactiveOnboarding'
+import {
+  activateDailyFreeTrial,
+  AUTO_X_COIN_COST,
+  AUTO_X_ROUNDS_PER_UNLOCK,
+  consumeAutoXRoundOnWin,
+  getAutoXStatus,
+  grantAutoXRounds
+} from '@/core/autoMarkPrivilege'
+import { CinematicJuiceFxEngine, interpolateSwipeCells } from '@/core/cinematicJuiceFxEngine'
 import { evalJellyScale } from '@/core/jellyTilesAndBounce'
 import {
   collectAutoEliminateTargets,
+  getJuiceFxMode,
   getTopPetStageEnabled,
   JUICE_FX_LABELS,
-  JuiceFxEngine,
+  setJuiceFxMode,
   setTopPetStageEnabled,
   type JuiceFxMode
 } from '@/core/juiceFxEngine'
@@ -140,7 +150,8 @@ export class MaomaoCanvasApp {
     | 'revive'
     | 'energy'
     | 'desktopReward'
-    | 'ageRating' = ''
+    | 'ageRating'
+    | 'autoXModal' = ''
   private pendingBuySkin: SkinItem | null = null
   private pendingNextLevel: number | null = null
   private activeSkinTab: 'all' | SkinSeriesId = 'all'
@@ -209,12 +220,13 @@ export class MaomaoCanvasApp {
   private splashUntil = Date.now() + 1600
   private victoryGuard = new VictorySettlementGuard()
   private activeVictoryHooks: VictoryGuardHooks | null = null
-  private juiceFx = new JuiceFxEngine()
+  private juiceFx = new CinematicJuiceFxEngine()
   private topStage = new TopPetStageWidget()
   private topStageOn = getTopPetStageEnabled()
   private comboBadgeText = ''
   private comboBadgeUntil = 0
   private stageCenter = { x: 188, y: 180 }
+  private waveFlashCells = new Map<string, number>()
 
   private hitRects: HitRect[] = []
   private particles: Particle[] = []
@@ -232,6 +244,7 @@ export class MaomaoCanvasApp {
     this.now = Date.now()
     this.lastFrameTs = this.now
     this.nextGlanceTs = this.now + 2800
+    this.juiceFx.setMode(getJuiceFxMode())
     initWeChatShareMenu(() => ({
       level: this.player.data.currentLevel,
       streak: this.player.data.winStreak
@@ -466,30 +479,34 @@ export class MaomaoCanvasApp {
     if (!cell) return
     const key = `${cell[0]},${cell[1]}`
     if (key !== this.dragLastKey) {
-      // During onboarding mark steps (3/4/7), silently ignore dimmed non-target cells without breaking drag!
-      if (this.onboardingStep !== 'DONE' && this.onboardingStep !== 'STEP6_FREE_FINISH_TWO') {
-        const cfg = TUTORIAL_STEPS[this.onboardingStep]
-        const allowed = this.onboardingStep === 'STEP7_SWIPE_CROSS_DEMO' ? this.step7Targets : cfg.allowedCells
-        const decision = evaluateTutorialCellTouch({
-          r: cell[0],
-          c: cell[1],
-          isDragMove: true,
-          allowedCells: allowed
-        })
-        if (decision === 'ignore_silent') return
-      }
-      if (!this.dragMoved && this.dragStartCell) {
-        this.dragMoved = true
-        const [sr, sc] = this.dragStartCell
-        this.dragTargetX = this.engine.board[sr][sc] === 0
-        this.dragSnapTaken = false
-        this.applyCellX(sr, sc, this.dragTargetX, true, true)
+      const [prevR, prevC] = this.dragLastKey ? this.dragLastKey.split(',').map(Number) : [cell[0], cell[1]]
+      const pathCells = interpolateSwipeCells(prevR, prevC, cell[0], cell[1])
+      for (const pc of pathCells) {
+        // During onboarding mark steps (3/4/7), silently ignore dimmed non-target cells without breaking drag!
+        if (this.onboardingStep !== 'DONE' && this.onboardingStep !== 'STEP6_FREE_FINISH_TWO') {
+          const cfg = TUTORIAL_STEPS[this.onboardingStep]
+          const allowed = this.onboardingStep === 'STEP7_SWIPE_CROSS_DEMO' ? this.step7Targets : cfg.allowedCells
+          const decision = evaluateTutorialCellTouch({
+            r: pc.r,
+            c: pc.c,
+            isDragMove: true,
+            allowedCells: allowed
+          })
+          if (decision === 'ignore_silent') continue
+        }
+        if (!this.dragMoved && this.dragStartCell) {
+          this.dragMoved = true
+          const [sr, sc] = this.dragStartCell
+          this.dragTargetX = this.engine.board[sr][sc] === 0
+          this.dragSnapTaken = false
+          this.applyCellX(sr, sc, this.dragTargetX, true, true)
+          this.dragSnapTaken = true
+        }
+        this.applyCellX(pc.r, pc.c, this.dragTargetX, !this.dragSnapTaken, true)
         this.dragSnapTaken = true
+        this.checkOnboardingMarkProgress()
       }
       this.dragLastKey = key
-      this.applyCellX(cell[0], cell[1], this.dragTargetX, !this.dragSnapTaken, true)
-      this.dragSnapTaken = true
-      this.checkOnboardingMarkProgress()
     }
   }
 
@@ -637,11 +654,12 @@ export class MaomaoCanvasApp {
       const fx = getRarityRevealFX(curSkin.rarity)
       this.spawnStarBurst(cx, cy, fx.particleCount, fx.particleColors, fx.ringColor)
 
-      // v1.0.3 Juice FX: Domino auto-eliminate + 3-mode blast + top pet stage cheer
+      // v1.0.4 Cinematic Juice FX + Commercial Auto-Mark Privilege (default OFF; only marks X when autoX active!)
       const allowDomino = this.level.id !== 0 || this.onboardingStep === 'STEP6_FREE_FINISH_TWO' || this.onboardingStep === 'DONE'
       if (allowDomino) {
+        const autoXActive = getAutoXStatus().isActive
         const targets = collectAutoEliminateTargets(this.level.size, this.level.regions, this.engine.board, r, c)
-        if (targets.length > 0) {
+        if (autoXActive && targets.length > 0) {
           this.engine.history.push(this.engine.cloneBoard())
         }
         const bRect = {
@@ -654,13 +672,21 @@ export class MaomaoCanvasApp {
           x: this.boardRect.x + (cc + 0.5) * (this.boardRect.cellSize + this.boardRect.gap),
           y: this.boardRect.y + (rr + 0.5) * (this.boardRect.cellSize + this.boardRect.gap)
         })
-        const combo = this.juiceFx.triggerCatRevealBlast({ x: cx, y: cy }, bRect, targets, getCenter, {
-          onDominoMarkX: (rr, cc, idx) => {
-            if (!this.engine || this.engine.board[rr][cc] !== 0) return
-            this.engine.board[rr][cc] = 1
-            this.cellBounce.set(`${rr},${cc}`, { kind: 'tap', start: this.now })
-            const pitch = Math.min(1.45, 1.0 + idx * 0.03)
-            healingAudio.playSfx('x', false, pitch, true)
+        const combo = this.juiceFx.triggerCatRevealBlast({
+          center: { x: cx, y: cy },
+          boardRect: bRect,
+          waveTargets: targets,
+          enableAutoMarkX: autoXActive,
+          getCellCenter: getCenter,
+          onCellWaveHit: (rr, cc, idx, shouldMarkX) => {
+            const k = `${rr},${cc}`
+            this.waveFlashCells.set(k, this.now + 240)
+            this.cellBounce.set(k, { kind: 'tap', start: this.now })
+            if (shouldMarkX && this.engine && this.engine.board[rr][cc] === 0) {
+              this.engine.board[rr][cc] = 1
+              const pitch = Math.min(1.45, 1.0 + idx * 0.03)
+              healingAudio.playSfx('x', false, pitch, true)
+            }
           },
           onComboUpdate: (cb) => {
             if (cb >= 2) {
@@ -717,6 +743,7 @@ export class MaomaoCanvasApp {
         const wonElapsedSec = Math.floor(this.elapsedMs / 1000)
         const hooks: VictoryGuardHooks = {
           onCommitProgress: () => {
+            consumeAutoXRoundOnWin()
             const settle = this.player.onWin(wonLevelId, wonIsDaily, wonElapsedSec)
             this.lastChestDisplay = settle.chestDisplay
             this.lastFirstWinToday = settle.firstWinToday
@@ -1579,24 +1606,37 @@ export class MaomaoCanvasApp {
 
     const subY = top + 42
 
-    // Compute tight board tray + rule banner + optional 64px Top Pet Stage coordinates
+    // Compute tight board tray + rule banner + 74px Top Pet Stage (+10px top clearance so ears never hit rule banner!)
     const dockReserve = 104
     const cardH = 44
     const showStage = this.topStageOn && this.level.id !== 0 && this.onboardingStep === 'DONE'
-    const stageH = showStage ? 64 : 0
+    const stageH = showStage ? 74 : 0
     const topStart = subY + 34
     const maxBoard = Math.min(W - 24, H - topStart - cardH - stageH - 12 - dockReserve)
     const trayPad = 11
     const trayX = (W - maxBoard) / 2
     const availH = H - topStart - dockReserve
     const groupH = cardH + stageH + 12 + maxBoard
-    const ruleY = topStart + Math.max(0, Math.floor((availH - groupH) * 0.32))
-    const stageY = ruleY + cardH + 34
+    const ruleY = topStart + Math.max(0, Math.floor((availH - groupH) * 0.28))
+    const stageY = ruleY + cardH + 44
     const trayY = ruleY + cardH + stageH + 12
 
     if (showStage) {
       this.stageCenter = { x: W / 2, y: stageY }
-      this.topStage.render(ctx, this.assets.getThumb(this.player.data.equippedPet) || null, W / 2, stageY, 56, this.now)
+      this.topStage.render(ctx, this.assets.getThumb(this.player.data.equippedPet) || null, W / 2, stageY, 54, this.now)
+    }
+
+    // In-game "⚡ 自动清格" commercial privilege pill (left blank area beside Top Pet Stage)
+    if (this.level.id !== 0 && this.onboardingStep === 'DONE') {
+      const axSt = getAutoXStatus()
+      const axW = axSt.isActive ? 124 : 96
+      const axY = showStage ? stageY - 14 : ruleY + cardH + 4
+      const axLbl = axSt.isActive ? `⚡ 自动清格(${axSt.remainingRounds}局)` : '⚡ 自动清格'
+      this.drawPillText(12, axY, axW, 28, axLbl, axSt.isActive ? '#22C55E' : '#FEF3C7', axSt.isActive ? '#FFFFFF' : '#B45309', 12.5)
+      this.addHit('btn_auto_x', 12, axY, axW, 28, () => {
+        healingAudio.playSfx('click')
+        this.modal = 'autoXModal'
+      })
     }
 
     // Unified Cream-White Candy Rule Banner (.ingame-rule-banner), 12px above board tray
@@ -1841,6 +1881,19 @@ export class MaomaoCanvasApp {
           ctx.lineWidth = 4
           this.roundRect(-cellSize / 2 + 2, -cellSize / 2 + 2, cellSize - 4, cellSize - 4, 10)
           ctx.stroke()
+        } else {
+          const wfUntil = this.waveFlashCells.get(key)
+          if (wfUntil) {
+            if (this.now < wfUntil) {
+              const a = (wfUntil - this.now) / 240
+              ctx.strokeStyle = `rgba(255, 255, 255, ${a})`
+              ctx.lineWidth = 3.5
+              this.roundRect(-cellSize / 2 + 1.5, -cellSize / 2 + 1.5, cellSize - 3, cellSize - 3, 10)
+              ctx.stroke()
+            } else {
+              this.waveFlashCells.delete(key)
+            }
+          }
         }
 
         ctx.restore()
@@ -1848,15 +1901,15 @@ export class MaomaoCanvasApp {
     }
     ctx.restore() // end screen shake translate
 
-    // Render v1.0.3 Juice FX overlay (rainbow trail, beams, shockwaves, lightning, particles, floating text)
+    // Render v1.0.4 Cinematic Juice FX overlay
     this.juiceFx.renderOverlay(ctx)
 
-    // Top-right purple-gold combo badge
+    // Top-right purple-gold combo badge (positioned in Top Pet Stage right blank area, NEVER over board row 1!)
     if (this.comboBadgeText && this.now < this.comboBadgeUntil) {
-      const cbW = 128
-      const cbX = Math.min(W - cbW - 12, trayX + maxBoard - cbW)
-      const cbY = trayY - 12
-      this.drawPillText(cbX, cbY, cbW, 28, this.comboBadgeText, '#7C3AED', '#FDE047', 13.5)
+      const cbW = 124
+      const cbX = W - cbW - 12
+      const cbY = showStage ? stageY - 14 : Math.max(ruleY - 30, top + 42)
+      this.drawPillText(cbX, cbY, cbW, 28, this.comboBadgeText, '#7C3AED', '#FDE047', 13)
     }
 
     // Bottom tool bar: Undo + Direct Reveal Hint (N/5) + Colorblind toggle
@@ -2638,6 +2691,7 @@ export class MaomaoCanvasApp {
         const order: JuiceFxMode[] = ['rainbow', 'candy', 'lightning']
         const next = order[(order.indexOf(this.juiceFx.mode) + 1) % order.length]
         this.juiceFx.setMode(next)
+        setJuiceFxMode(next)
         healingAudio.playSfx('click')
         this.showToast(`特效已切换为：${JUICE_FX_LABELS[next]}`)
       })
@@ -3058,6 +3112,7 @@ export class MaomaoCanvasApp {
         const order: JuiceFxMode[] = ['rainbow', 'candy', 'lightning']
         const next = order[(order.indexOf(this.juiceFx.mode) + 1) % order.length]
         this.juiceFx.setMode(next)
+        setJuiceFxMode(next)
         healingAudio.playSfx('click')
         this.showToast(`特效已切换为：${JUICE_FX_LABELS[next]}`)
       })
@@ -3266,6 +3321,65 @@ export class MaomaoCanvasApp {
       ctx.textAlign = 'center'
       this.drawPillText(cx + 24, cy + ch - 62, cw - 48, 44, '我知道了', '#52D938', '#FFFFFF', 17)
       this.addHit('age_ok', cx + 24, cy + ch - 62, cw - 48, 44, () => { this.modal = '' })
+    } else if (this.modal === 'autoXModal') {
+      const ax = getAutoXStatus()
+      const adOk = isRewardedAdAvailable()
+      ctx.font = this.fBody(20, 800)
+      ctx.fillStyle = '#4E342E'
+      ctx.textAlign = 'center'
+      ctx.fillText('⚡ 自动清格特权', W / 2, cy + 40)
+      ctx.font = this.fBody(13.5, 600)
+      ctx.fillStyle = '#5D4037'
+      ctx.fillText('找对萌宠后，自动用 55ms 波浪连锁标满', W / 2, cy + 78)
+      ctx.fillText('同行 / 同列 / 同色块 / 周围8格的 ×！', W / 2, cy + 100)
+      ctx.fillStyle = ax.isActive ? '#16A34A' : '#B45309'
+      ctx.font = this.fBody(14, 800)
+      ctx.fillText(ax.isActive ? `当前已激活：剩余 ${ax.remainingRounds} 局（通关才扣）` : '当前未激活（默认保持原汁原味推理难度）', W / 2, cy + 132)
+
+      let yPos = cy + 162
+      if (ax.canUseDailyFreeTrial) {
+        this.drawPillText(cx + 24, yPos, cw - 48, 46, '🎁 每日免费试用 1 局', '#52D938', '#FFFFFF', 17)
+        this.addHit('autox_trial', cx + 24, yPos, cw - 48, 46, () => {
+          if (activateDailyFreeTrial()) {
+            this.modal = ''
+            this.showToast('🎉 已开启 1 局自动清格，找对猫立刻体验满盘连锁炸 ×！', '', 3200)
+          }
+        })
+        yPos += 58
+      }
+
+      if (adOk) {
+        this.drawPillText(cx + 24, yPos, cw - 48, 46, `🎬 看视频免费领 ${AUTO_X_ROUNDS_PER_UNLOCK} 局`, '#FF7A1A', '#FFFFFF', 17)
+        this.addHit('autox_ad', cx + 24, yPos, cw - 48, 46, () => {
+          this.runRewardedAd('auto_x', () => {
+            const left = grantAutoXRounds(AUTO_X_ROUNDS_PER_UNLOCK)
+            this.modal = ''
+            this.showToast(`⚡ 已领取 ${AUTO_X_ROUNDS_PER_UNLOCK} 局自动清格（当前共 ${left} 局）！`, '', 3200)
+          })
+        })
+      } else {
+        const canAfford = this.player.data.coins >= AUTO_X_COIN_COST
+        this.drawPillText(
+          cx + 24,
+          yPos,
+          cw - 48,
+          46,
+          `🪙 ${AUTO_X_COIN_COST} 金币开启 ${AUTO_X_ROUNDS_PER_UNLOCK} 局`,
+          canAfford ? '#F59E0B' : '#CBD5E1',
+          '#FFFFFF',
+          17
+        )
+        this.addHit('autox_coin', cx + 24, yPos, cw - 48, 46, () => {
+          if (!canAfford) {
+            this.showToast(`金币不足（需要 ${AUTO_X_COIN_COST} 金币）`)
+            return
+          }
+          this.player.addCoins(-AUTO_X_COIN_COST)
+          const left = grantAutoXRounds(AUTO_X_ROUNDS_PER_UNLOCK)
+          this.modal = ''
+          this.showToast(`⚡ 已开启 ${AUTO_X_ROUNDS_PER_UNLOCK} 局自动清格（当前共 ${left} 局）！`, '', 3200)
+        })
+      }
     }
   }
 }

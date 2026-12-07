@@ -64,14 +64,14 @@ export class TopPetStageWidget {
       this.timer--;
       if (this.mood === 'happy' || this.mood === 'hype') {
         const p = this.timer / 45;
-        jumpY = -Math.abs(Math.sin(p * Math.PI * 2)) * (this.mood === 'hype' ? 28 : 18);
-        rot = Math.sin(p * Math.PI * 4) * 0.2;
-        sx = 1 + Math.sin(p * Math.PI * 4) * 0.09;
-        sy = 1 - Math.sin(p * Math.PI * 4) * 0.07;
+        jumpY = -Math.abs(Math.sin(p * Math.PI * 2)) * (this.mood === 'hype' ? 14 : 11);
+        rot = Math.sin(p * Math.PI * 4) * 0.16;
+        sx = 1 + Math.sin(p * Math.PI * 4) * 0.12;
+        sy = 1 - Math.sin(p * Math.PI * 4) * 0.10;
       } else if (this.mood === 'win') {
         const p = this.timer / 110;
-        jumpY = -Math.abs(Math.sin(p * Math.PI * 6)) * 26;
-        rot = Math.sin(p * Math.PI * 8) * 0.24;
+        jumpY = -Math.abs(Math.sin(p * Math.PI * 6)) * 14;
+        rot = Math.sin(p * Math.PI * 8) * 0.2;
         sx = 1.08;
         sy = 1.08;
       } else if (this.mood === 'oops') {
