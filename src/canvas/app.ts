@@ -1637,7 +1637,7 @@ export class MaomaoCanvasApp {
     const availH = H - topStart - dockReserve
     const groupH = cardH + stageH + 12 + maxBoard
     const ruleY = topStart + Math.max(0, Math.floor((availH - groupH) * 0.25))
-    const stageY = ruleY + cardH + 48
+    const stageY = ruleY + cardH + 54
     const trayY = ruleY + cardH + stageH + 12
 
     if (showStage) {
