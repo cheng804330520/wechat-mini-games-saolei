@@ -1820,31 +1820,19 @@ export class MaomaoCanvasApp {
           ctx.fill()
         }
 
-        // 2.5px crisp dark translucent region separator between different regionIds (crystal clear on 10x10!)
-        ctx.strokeStyle = 'rgba(30, 41, 59, 0.58)'
-        ctx.lineWidth = 2.5
+        // Clean 3D jelly tiles with subtle white region separator (no heavy dark grid lines)
+        ctx.strokeStyle = 'rgba(255,255,255,0.85)'
+        ctx.lineWidth = 1.5
         if (r > 0 && this.level.regions[r - 1][c] !== this.level.regions[r][c]) {
           ctx.beginPath()
-          ctx.moveTo(-cellSize / 2, -cellSize / 2)
-          ctx.lineTo(cellSize / 2, -cellSize / 2)
-          ctx.stroke()
-        }
-        if (r < n - 1 && this.level.regions[r + 1][c] !== this.level.regions[r][c]) {
-          ctx.beginPath()
-          ctx.moveTo(-cellSize / 2, cellSize / 2)
-          ctx.lineTo(cellSize / 2, cellSize / 2)
+          ctx.moveTo(-cellSize / 2 + 3, -cellSize / 2)
+          ctx.lineTo(cellSize / 2 - 3, -cellSize / 2)
           ctx.stroke()
         }
         if (c > 0 && this.level.regions[r][c - 1] !== this.level.regions[r][c]) {
           ctx.beginPath()
-          ctx.moveTo(-cellSize / 2, -cellSize / 2)
-          ctx.lineTo(-cellSize / 2, cellSize / 2)
-          ctx.stroke()
-        }
-        if (c < n - 1 && this.level.regions[r][c + 1] !== this.level.regions[r][c]) {
-          ctx.beginPath()
-          ctx.moveTo(cellSize / 2, -cellSize / 2)
-          ctx.lineTo(cellSize / 2, cellSize / 2)
+          ctx.moveTo(-cellSize / 2, -cellSize / 2 + 3)
+          ctx.lineTo(-cellSize / 2, cellSize / 2 - 3)
           ctx.stroke()
         }
 
