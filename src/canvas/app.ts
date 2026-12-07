@@ -73,6 +73,19 @@ import {
   isFeatureUnlocked,
   type FeatureUnlockDef
 } from '@/core/progressiveUnlock'
+import {
+  CHECKIN_7DAY_REWARDS_V2,
+  consumeFindCat,
+  consumeLogicHint,
+  FIND_CAT_COIN_COST,
+  getPropInventory,
+  grantPropsWithCap,
+  LOGIC_HINT_COIN_COST,
+  markGuidedTrialDone,
+  MAX_PROP_SLOT_CAP,
+  prepareGuidedUnlockTrial,
+  SHORTCUT_REWARD_V2
+} from '@/core/propEconomyManager'
 import { analyzeSmartLogicHint, type SmartLogicHintResult } from '@/core/smartLogicHint'
 import { getRarityRevealFX } from '@/core/rarityFeedback'
 import { CanvasSwipeTabController, type TabRect } from '@/core/petDexSwipeTabs'
@@ -114,7 +127,7 @@ import {
   drawVolumeIcon
 } from './icons'
 import type { PlatformAdapter, PointerEventData } from './platform'
-import { PlayerState } from './playerState'
+import { CURRENT_LEVELS_VERSION, PlayerState } from './playerState'
 
 interface HitRect {
   id: string
@@ -250,6 +263,7 @@ export class MaomaoCanvasApp {
   private devTapDetector = new SecretTapDetector(7, 2500)
   private activeLogicHint: SmartLogicHintResult | null = null
   private activeUnlockCard: FeatureUnlockDef | null = null
+  private guidedTrialTool: 'logic_hint' | 'find_cat' | null = null
 
   private hitRects: HitRect[] = []
   private particles: Particle[] = []
@@ -661,7 +675,8 @@ export class MaomaoCanvasApp {
         levelId: this.level.id,
         board: this.engine.cloneBoard(),
         hearts: this.engine.hearts,
-        elapsedSec: Math.floor(this.elapsedMs / 1000)
+        elapsedSec: Math.floor(this.elapsedMs / 1000),
+        levelsVersion: CURRENT_LEVELS_VERSION
       })
     }
   }
@@ -844,7 +859,7 @@ export class MaomaoCanvasApp {
     this.activeLogicHint = null
     this.comboBadgeUntil = 0
     const saved = !daily && !forceReset ? this.player.data.savedRun : null
-    const resuming = !!(saved && saved.levelId === lvId)
+    const resuming = !!(saved && saved.levelId === lvId && saved.levelsVersion === CURRENT_LEVELS_VERSION)
 
     if (forceReset && !daily) {
       this.player.data.chargedLevelId = null
@@ -896,7 +911,13 @@ export class MaomaoCanvasApp {
     this.cellBounce.clear()
     this.modal = ''
     this.scene = 'game'
+    this.guidedTrialTool = null
     if (!daily && lvId >= 1) {
+      if (lvId === 3 && prepareGuidedUnlockTrial('logic_hint')) {
+        this.guidedTrialTool = 'logic_hint'
+      } else if (lvId === 5 && prepareGuidedUnlockTrial('find_cat')) {
+        this.guidedTrialTool = 'find_cat'
+      }
       const unlocked = checkNewUnlockForLevel(lvId)
       if (unlocked) {
         if (unlocked.key === 'auto_clear_x') {
@@ -2043,9 +2064,35 @@ export class MaomaoCanvasApp {
       ctx.lineWidth = 2.5
       ctx.stroke()
 
-      const img = this.assets.getUiImage(iconKey)
-      if (img) {
-        ctx.drawImage(img, x + (tbW - 42) / 2, propY + 5, 42, 42)
+      if (iconKey === 'magnifier') {
+        // Crisp 3D-style magnifying glass icon for "🔍 查找"
+        const mx = x + tbW / 2 - 3
+        const my = propY + 23
+        ctx.save()
+        ctx.strokeStyle = '#D97706'
+        ctx.lineWidth = 4.5
+        ctx.lineCap = 'round'
+        ctx.beginPath()
+        ctx.moveTo(mx + 8, my + 8)
+        ctx.lineTo(mx + 16, my + 16)
+        ctx.stroke()
+        ctx.fillStyle = '#E0F2FE'
+        ctx.beginPath()
+        ctx.arc(mx, my, 12, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.strokeStyle = '#F59E0B'
+        ctx.lineWidth = 3.5
+        ctx.stroke()
+        ctx.fillStyle = 'rgba(255,255,255,0.8)'
+        ctx.beginPath()
+        ctx.arc(mx - 4, my - 4, 3.2, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.restore()
+      } else {
+        const img = this.assets.getUiImage(iconKey)
+        if (img) {
+          ctx.drawImage(img, x + (tbW - 42) / 2, propY + 5, 42, 42)
+        }
       }
       // Colored capsule badge
       const bw = Math.min(tbW - 14, 88)
@@ -2053,60 +2100,89 @@ export class MaomaoCanvasApp {
       this.addHit(id, x, propY, tbW, propH + 5, onTap)
     }
 
-    // Left: 💡 思路 (progressive unlock Lv 3+, replaces 撤回!)
+    const propInv = getPropInventory()
+    const isFreeStep6 = this.onboardingStep === 'STEP6_FREE_FINISH_TWO'
+    const adOk = isRewardedAdAvailable()
+
+    const runLogicHintNow = () => {
+      if (!this.engine || !this.level) return
+      const paletteNames = ['绿色', '蓝色', '黄色', '紫色', '粉色', '橙色', '青色', '灰蓝色']
+      const res = analyzeSmartLogicHint(
+        this.level.size,
+        this.level.regions,
+        this.engine.board,
+        this.level.solution,
+        paletteNames
+      )
+      if (res) {
+        this.activeLogicHint = res
+        healingAudio.playSfx('hint')
+      } else {
+        this.showToast('当前局势已非常明朗，可以直接翻宠哦~')
+      }
+    }
+
+    // Left: 💡 思路 (2/2 cap + unlimited ad / 30-coin fallback)
     const canLogicHint = isFeatureUnlocked('logic_hint', maxLv)
     if (canLogicHint) {
-      drawToolPropCard('tool_logic_hint', dockX, 'icon_tool_hint', '💡 思路', 'default', () => {
+      const logicLbl =
+        propInv.logicHints > 0
+          ? `思路 ${propInv.logicHints}/${MAX_PROP_SLOT_CAP}`
+          : adOk
+            ? '思路(广告)'
+            : `思路(${LOGIC_HINT_COIN_COST}币)`
+      drawToolPropCard('tool_logic_hint', dockX, 'icon_tool_hint', logicLbl, 'default', () => {
         if (!this.engine || !this.level) return
-        const paletteNames = ['绿色', '蓝色', '黄色', '紫色', '粉色', '橙色', '青色', '灰蓝色']
-        const res = analyzeSmartLogicHint(
-          this.level.size,
-          this.level.regions,
-          this.engine.board,
-          this.level.solution,
-          paletteNames
-        )
-        if (res) {
-          this.activeLogicHint = res
-          healingAudio.playSfx('hint')
-        } else {
-          this.showToast('当前局势已非常明朗，可以直接翻宠哦~')
+        if (consumeLogicHint()) {
+          runLogicHintNow()
+          return
         }
+        if (adOk) {
+          this.runRewardedAd('logic_hint', () => runLogicHintNow())
+          return
+        }
+        if (this.player.data.coins < LOGIC_HINT_COIN_COST) {
+          this.showToast(`金币不足（需要 ${LOGIC_HINT_COIN_COST} 金币）`)
+          return
+        }
+        this.player.addCoins(-LOGIC_HINT_COIN_COST)
+        runLogicHintNow()
       })
     }
 
-    // Middle: 🔍 查找 (progressive unlock Lv 5+, renamed from 提示)
-    const isFreeStep6 = this.onboardingStep === 'STEP6_FREE_FINISH_TWO'
-    const adOk = isRewardedAdAvailable()
+    // Middle: 🔍 查找 (magnifying glass icon + 2/2 cap + unlimited ad / 50-coin fallback)
     const canFindCat = isFreeStep6 || isFeatureUnlocked('find_cat', maxLv)
     if (canFindCat) {
-      const hintLbl = isFreeStep6
+      const findLbl = isFreeStep6
         ? '免费查找'
-        : this.player.data.hints > 0
-          ? `🔍 查找 ${this.player.data.hints}/${HINT_STOCK_CAP}`
+        : propInv.findCats > 0
+          ? `查找 ${propInv.findCats}/${MAX_PROP_SLOT_CAP}`
           : adOk
             ? '查找(广告)'
-            : '查找已用完'
-      drawToolPropCard('tool_hint', dockX + tbW + dockGap, 'icon_tool_hint', hintLbl, 'hint', () => {
+            : `查找(${FIND_CAT_COIN_COST}币)`
+      drawToolPropCard('tool_hint', dockX + tbW + dockGap, 'magnifier', findLbl, 'hint', () => {
         if (!this.engine) return
         if (isFreeStep6) {
           this.triggerDirectHint()
           return
         }
-        if (this.player.data.hints <= 0) {
-          if (!adOk) {
-            this.showToast('查找次数已用完，通关5关宝箱或签到可领取哦~')
-            return
+        if (consumeFindCat()) {
+          if (this.guidedTrialTool === 'find_cat') {
+            markGuidedTrialDone('find_cat')
+            this.guidedTrialTool = null
           }
-          this.runRewardedAd('hint', () => {
-            const ov = this.player.grantHints(1)
-            if (ov) this.showToast(ov)
-            this.triggerDirectHint()
-          })
+          this.triggerDirectHint()
           return
         }
-        this.player.data.hints -= 1
-        this.player.save()
+        if (adOk) {
+          this.runRewardedAd('find_cat', () => this.triggerDirectHint())
+          return
+        }
+        if (this.player.data.coins < FIND_CAT_COIN_COST) {
+          this.showToast(`金币不足（需要 ${FIND_CAT_COIN_COST} 金币）`)
+          return
+        }
+        this.player.addCoins(-FIND_CAT_COIN_COST)
         this.triggerDirectHint()
       })
     }
@@ -2127,6 +2203,17 @@ export class MaomaoCanvasApp {
           this.showToast(this.player.data.colorblind ? '已开启色盲浮雕纹路' : '已关闭色盲浮雕纹路')
         }
       )
+    }
+
+    // Guided Unlock Trial hand pointer for Lv 3 (💡 思路) & Lv 5 (🔍 查找)
+    if (this.guidedTrialTool && !this.modal && !this.activeLogicHint) {
+      const targetX = this.guidedTrialTool === 'logic_hint' ? dockX + tbW / 2 : dockX + tbW + dockGap + tbW / 2
+      const bob = Math.sin(this.now / 180) * 5
+      this.drawPillText(targetX - 54, propY - 38 + bob, 108, 26, '点我免费体验！', '#FF6D00', '#FFFFFF', 12.5)
+      const handImg = this.assets.getUiImage('hand_pointer')
+      if (handImg) {
+        ctx.drawImage(handImg, targetX - 10, propY - 12 + bob, 40, 40)
+      }
     }
 
     // Smart Logic Hint Spotlight Overlay (dark mask + lit highlightCells + white bubble + yellow 快速应用 button)
@@ -2159,15 +2246,16 @@ export class MaomaoCanvasApp {
         ctx.restore()
       }
 
-      // 3. Top white speech bubble above board
+      // 3. Top white speech bubble above board (prevents punctuation from wrapping alone onto a new line!)
       const bubW = Math.min(W - 24, 356)
       const bubX = (W - bubW) / 2
       ctx.font = this.fBody(14.5, 800)
       const fullTxt = `💡 ${lh.explanation}`
+      const noStartPunct = new Set(['！', '。', '，', '、', '？', '：', '；', '」', '）'])
       const lines: string[] = []
       let curL = ''
       for (const ch of fullTxt) {
-        if (ctx.measureText(curL + ch).width > bubW - 32 && curL.length > 0) {
+        if (ctx.measureText(curL + ch).width > bubW - 34 && curL.length > 0 && !noStartPunct.has(ch)) {
           lines.push(curL)
           curL = ch
         } else {
@@ -2210,6 +2298,10 @@ export class MaomaoCanvasApp {
       this.addHit('smart_hint_apply', apX, apY, apW, apH + 5, () => {
         const curHint = this.activeLogicHint
         this.activeLogicHint = null
+        if (this.guidedTrialTool === 'logic_hint') {
+          markGuidedTrialDone('logic_hint')
+          this.guidedTrialTool = null
+        }
         if (!curHint || !this.engine) return
         if (curHint.actionType === 'mark_x') {
           curHint.actionCells.forEach((pt, idx) => {
@@ -2921,7 +3013,7 @@ export class MaomaoCanvasApp {
       const nextDay = nextReward ? nextReward.day : Math.min(7, ciState.claimedDaysInCycle + 1)
       const doneDays = ciState.claimedDaysInCycle
 
-      CHECKIN_LOOP_REWARDS.forEach((item, idx) => {
+      CHECKIN_7DAY_REWARDS_V2.forEach((item, idx) => {
         const isDay7 = item.day === 7
         const col = idx % 3
         const row = Math.floor(idx / 3)
@@ -3493,7 +3585,7 @@ export class MaomaoCanvasApp {
       ctx.fillText('🎁 添加桌面 / 我的小程序', W / 2, cy + 36)
       ctx.font = this.fBody(14, 700)
       ctx.fillStyle = '#E65100'
-      ctx.fillText(`完成 3 步立得：🪙 +${SHORTCUT_REWARD_COINS} 金币  +  💡 ${SHORTCUT_REWARD_HINTS} 提示`, W / 2, cy + 64)
+      ctx.fillText(`完成 3 步立得：${SHORTCUT_REWARD_V2.label}`, W / 2, cy + 64)
 
       ADD_TO_DESKTOP_STEPS.forEach((step, i) => {
         const ry = cy + 86 + i * 74
@@ -3530,8 +3622,8 @@ export class MaomaoCanvasApp {
         ctx.lineWidth = 2.5
         ctx.stroke()
         ctx.fillStyle = '#FFFFFF'
-        ctx.font = this.fBody(16.5, 800)
-        ctx.fillText(`🎁 立即领取 ${SHORTCUT_REWARD_COINS} 金币 + ${SHORTCUT_REWARD_HINTS} 提示`, W / 2, btnY + 23)
+        ctx.font = this.fBody(15.5, 800)
+        ctx.fillText(`🎁 立即领取 ${SHORTCUT_REWARD_V2.label}`, W / 2, btnY + 23)
         this.addHit('desktop_claim', cx + 24, btnY, cw - 48, 51, () => {
           const ok = this.p.isWechat ? claimShortcutReward() : true
           if (!this.p.isWechat) {
@@ -3542,11 +3634,11 @@ export class MaomaoCanvasApp {
             }
           }
           if (ok) {
-            this.player.addCoins(SHORTCUT_REWARD_COINS)
-            const ov = this.player.grantHints(SHORTCUT_REWARD_HINTS)
+            this.player.addCoins(SHORTCUT_REWARD_V2.coins)
+            grantPropsWithCap({ logicHints: SHORTCUT_REWARD_V2.logicHints, findCats: SHORTCUT_REWARD_V2.findCats })
             this.spawnFlyCoins(W / 2, btnY, 12)
             this.modal = ''
-            this.showToast(ov || `🎉 添加桌面奖励 +${SHORTCUT_REWARD_COINS}金币 +${SHORTCUT_REWARD_HINTS}提示 已到账！`, '', 3600)
+            this.showToast(`🎉 添加桌面奖励 ${SHORTCUT_REWARD_V2.label} 已到账！`, '', 3600)
           }
         })
       } else {

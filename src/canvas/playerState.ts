@@ -1,6 +1,13 @@
 import { claimTodayCheckIn, getCheckInLoopStatus } from '@/core/checkinLoopManager'
 import { ENERGY_REGEN_MS } from '@/core/config'
 import {
+  CHECKIN_7DAY_REWARDS_V2,
+  DAILY_FIRST_WIN_REWARD,
+  getChestRewardForLevel,
+  grantPropsWithCap,
+  STREAK_3_REWARD
+} from '@/core/propEconomyManager'
+import {
   addStamina as addStaminaV2,
   MAX_STAMINA as MAX_STAMINA_V2,
   refundStaminaOnWin,
@@ -35,11 +42,14 @@ const STORAGE_KEY = 'maomao_player_v1'
 const TUTORIAL_DONE_KEY = 'maomao_tutorial_done'
 const LEGACY_PET_MAP: Record<string, string> = { dog: 'shiba', rabbit: 'bunny' }
 
+export const CURRENT_LEVELS_VERSION = '3.0.0'
+
 export interface SavedRun {
   levelId: number
   board: CellState[][]
   hearts: number
   elapsedSec: number
+  levelsVersion?: string
 }
 
 export interface PlayerData extends EconomyProfile {
@@ -247,19 +257,24 @@ export class PlayerState {
   doDailyCheckin(): { claimed: boolean; label: string; overflowToast: string | null } {
     const res = claimTodayCheckIn()
     if (!res) return { claimed: false, label: '', overflowToast: null }
-    if (res.reward.coins > 0) applyCoinDelta(this.data, res.reward.coins)
+    const v2 = CHECKIN_7DAY_REWARDS_V2[res.reward.day - 1] || CHECKIN_7DAY_REWARDS_V2[0]
+    if (v2.coins > 0) applyCoinDelta(this.data, v2.coins)
     let overflowToast: string | null = null
-    if (res.reward.hints > 0) {
-      overflowToast = this.grantHints(res.reward.hints)
+    if (v2.logicHints > 0 || v2.findCats > 0) {
+      const gr = grantPropsWithCap({ logicHints: v2.logicHints, findCats: v2.findCats })
+      if (gr.overflowedLogic || gr.overflowedFind) {
+        overflowToast = `签到成功！获得 ${v2.label}（道具槽上限 2/2）`
+      }
     }
     this.save()
-    return { claimed: true, label: res.reward.label, overflowToast }
+    return { claimed: true, label: v2.label, overflowToast }
   }
 
   consumeDailyFirstWin(): boolean {
     if (!isDailyFirstWinAvailable(this.data.retention)) return false
     this.data.retention = markDailyFirstWinClaimed(this.data.retention)
-    applyCoinDelta(this.data, DAILY_FIRST_WIN_COINS)
+    applyCoinDelta(this.data, DAILY_FIRST_WIN_REWARD.coins)
+    grantPropsWithCap({ findCats: DAILY_FIRST_WIN_REWARD.findCats })
     this.save()
     return true
   }
@@ -286,7 +301,6 @@ export class PlayerState {
       this.data.currentLevel = Math.min(TOTAL_LEVELS, levelId + 1)
       this.data.clearedCount = Math.max(this.data.clearedCount, levelId)
     }
-    const beforeHints = this.data.hints
     const res = settleLevelVictory(this.data)
     // v1.0.5: Full stamina refund (+2) on victory!
     this.data.stamina = refundStaminaOnWin()
@@ -295,8 +309,13 @@ export class PlayerState {
     }
     let overflowToast: string | null = null
     if (res.chestOpened) {
-      this.data.hints = beforeHints
-      overflowToast = this.grantHints(1)
+      const chest = getChestRewardForLevel(levelId)
+      grantPropsWithCap({ logicHints: chest.logicHints, findCats: chest.findCats })
+      overflowToast = `5关宝箱已开启！获得 ${chest.label}！`
+    }
+    if (res.streakBonusStamina > 0) {
+      applyCoinDelta(this.data, STREAK_3_REWARD.coins)
+      grantPropsWithCap({ logicHints: STREAK_3_REWARD.logicHints })
     }
     this.save()
     return { ...res, overflowToast, firstWinToday }

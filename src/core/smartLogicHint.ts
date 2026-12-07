@@ -31,7 +31,7 @@ export interface SmartLogicHintResult {
 
 /** 8 色果冻块中文色名映射（请与项目实际色板顺序保持一致，如不同直接微调此数组顺序） */
 export const DEFAULT_COLOR_NAMES: string[] = [
-  '绿色', '紫色', '蓝色', '黄色', '粉色', '橙色', '青色', '红色',
+  '绿色', '蓝色', '黄色', '紫色', '粉色', '橙色', '青色', '灰蓝色',
 ];
 
 function dedup(cells: CellCoord[]): CellCoord[] {
