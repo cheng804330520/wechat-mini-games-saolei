@@ -931,7 +931,14 @@ export class MaomaoCanvasApp {
         }
         // For logic_hint (Lv3) & find_cat (Lv5), go straight into mandatory spotlight FTUE instead of a dismissible card
         if (!this.guidedTrialTool) {
-          this.activeUnlockCard = unlocked
+          this.activeUnlockCard =
+            unlocked.key === 'mix_and_bg' && this.player.data.ownedPets.length < 2
+              ? {
+                  ...unlocked,
+                  title: '解锁：治愈底色！',
+                  desc: '去图鉴底部切换马卡龙治愈底色吧！（图鉴再解锁 1 只萌宠即可开启百变混搭）'
+                }
+              : unlocked
           this.modal = 'featureUnlock'
         }
       }
@@ -3760,7 +3767,7 @@ export class MaomaoCanvasApp {
       this.addHit('guide_ok', cx + 24, cy + ch - 66, cw - 48, 51, () => { this.modal = '' })
     } else if (this.modal === 'desktopReward') {
       const st = getShortcutRewardState()
-      const canClaimNow = !st.claimed && (st.eligible || !this.p.isWechat)
+      const canClaimNow = !st.claimed && st.eligible
       ctx.font = this.fBody(20, 800)
       ctx.fillStyle = '#4E342E'
       ctx.fillText('🎁 添加桌面 / 我的小程序', W / 2, cy + 36)
@@ -3803,8 +3810,8 @@ export class MaomaoCanvasApp {
         ctx.lineWidth = 2.5
         ctx.stroke()
         ctx.fillStyle = '#FFFFFF'
-        ctx.font = this.fBody(15.5, 800)
-        ctx.fillText(`🎁 立即领取 ${SHORTCUT_REWARD_V2.label}`, W / 2, btnY + 23)
+        ctx.font = this.fBody(14, 800)
+        ctx.fillText('🎁 立即领取 +500 金币 + 1 思路 + 1 查找', W / 2, btnY + 23)
         this.addHit('desktop_claim', cx + 24, btnY, cw - 48, 51, () => {
           const ok = this.p.isWechat ? claimShortcutReward() : true
           if (!this.p.isWechat) {
@@ -3875,7 +3882,7 @@ export class MaomaoCanvasApp {
       ctx.fillText('⚡ 自动清格特权', W / 2, cy + 40)
       ctx.font = this.fBody(13.5, 600)
       ctx.fillStyle = '#5D4037'
-      ctx.fillText('找对萌宠后，自动用 55ms 波浪连锁标满', W / 2, cy + 78)
+      ctx.fillText('找对萌宠后，自动用丝滑波浪连锁标满', W / 2, cy + 78)
       ctx.fillText('同行 / 同列 / 同色块 / 周围8格的 ×！', W / 2, cy + 100)
       ctx.fillStyle = ax.isActive ? '#16A34A' : '#B45309'
       ctx.font = this.fBody(14, 800)
