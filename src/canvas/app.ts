@@ -1718,16 +1718,18 @@ export class MaomaoCanvasApp {
     if (showStage) {
       this.stageCenter = { x: W / 2, y: stageY }
       const catPoses = {
-        idle: this.assets.getUiImage('cat_stage_idle') || null,
-        think: this.assets.getUiImage('cat_stage_think') || null,
-        cheer: this.assets.getUiImage('cat_stage_cheer') || null,
-        oops: this.assets.getUiImage('cat_stage_oops') || null
+        idle: this.assets.getStagePose('idle') || null,
+        think: this.assets.getStagePose('think') || null,
+        cheer: this.assets.getStagePose('cheer') || null,
+        oops: this.assets.getStagePose('oops') || null
       }
+      const eqPet = this.player.data.equippedPet
+      const isOrangeCat = !eqPet || eqPet === 'cat' || eqPet === 'orange_cat'
       this.topStage.render(
         ctx,
-        this.player.data.equippedPet === 'cat',
+        isOrangeCat,
         catPoses,
-        this.assets.getThumb(this.player.data.equippedPet) || null,
+        this.assets.getThumb(eqPet || 'cat') || null,
         W / 2,
         stageY,
         76,
@@ -2147,7 +2149,7 @@ export class MaomaoCanvasApp {
     }
 
     // Left: 💡 思路 (2/2 cap + unlimited ad / 30-coin fallback)
-    const canLogicHint = isFeatureUnlocked('logic_hint', maxLv)
+    const canLogicHint = this.guidedTrialTool === 'logic_hint' || isFeatureUnlocked('logic_hint', maxLv)
     if (canLogicHint) {
       const logicLbl =
         propInv.logicHints > 0
@@ -2175,7 +2177,7 @@ export class MaomaoCanvasApp {
     }
 
     // Middle: 🔍 查找 (magnifying glass icon + 2/2 cap + unlimited ad / 50-coin fallback)
-    const canFindCat = isFreeStep6 || isFeatureUnlocked('find_cat', maxLv)
+    const canFindCat = isFreeStep6 || this.guidedTrialTool === 'find_cat' || isFeatureUnlocked('find_cat', maxLv)
     if (canFindCat) {
       const findLbl = isFreeStep6
         ? '免费查找'
@@ -2283,11 +2285,18 @@ export class MaomaoCanvasApp {
         bubY + 40
       )
 
-      // 4. Bouncing white glove pointing at target button
+      // 4. Bouncing white glove pointing at target button (with emoji fallback for WeChat where SVG is unsupported)
       const bob = Math.sin(this.now / 180) * 5
       const handImg = this.assets.getUiImage('hand_pointer')
       if (handImg) {
         ctx.drawImage(handImg, targetX - 10, propY - 34 + bob, 44, 44)
+      } else {
+        ctx.save()
+        ctx.font = '32px sans-serif'
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'middle'
+        ctx.fillText('👇', targetX, propY - 18 + bob)
+        ctx.restore()
       }
     }
 

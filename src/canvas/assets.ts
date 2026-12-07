@@ -10,6 +10,7 @@ export class AssetStore {
   private tilesCb = new Map<number, HTMLImageElement>()
   private uiImages = new Map<string, HTMLImageElement>()
   private loadingSheets = new Set<string>()
+  private loadingStagePoses = new Set<string>()
   private platform: PlatformAdapter | null = null
   public ready = false
 
@@ -131,6 +132,26 @@ export class AssetStore {
 
   getUiImage(key: string): HTMLImageElement | undefined {
     return this.uiImages.get(key)
+  }
+
+  /** Get Orange Cat full-body stage pose with on-demand retry if initial preload missed it (e.g. WeChat burst load) */
+  getStagePose(pose: 'idle' | 'think' | 'cheer' | 'oops'): HTMLImageElement | undefined {
+    const key = `cat_stage_${pose}`
+    const existing = this.uiImages.get(key)
+    if (existing) return existing
+    if (this.platform && !this.loadingStagePoses.has(pose)) {
+      this.loadingStagePoses.add(pose)
+      this.platform
+        .createImage(`assets/stage/cat_stage_${pose}.webp`)
+        .then((img) => {
+          this.uiImages.set(key, img)
+        })
+        .catch(() => {})
+        .finally(() => {
+          this.loadingStagePoses.delete(pose)
+        })
+    }
+    return undefined
   }
 
   getJellyTile(regionId: number, colorblind: boolean): HTMLImageElement | undefined {
