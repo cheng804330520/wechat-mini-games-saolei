@@ -67,7 +67,7 @@ import {
   type JuiceFxMode
 } from '@/core/juiceFxEngine'
 import { getDailyLevel, getLevelById, getMainLevelSync, TOTAL_LEVELS } from '@/core/levelLoader'
-import { TopPetStageWidget } from '@/core/topPetStageWidget'
+import { AliveTopPetStage, computeBoardTilePetTransform } from '@/core/petAliveAnimator'
 import { getRarityRevealFX } from '@/core/rarityFeedback'
 import { CanvasSwipeTabController, type TabRect } from '@/core/petDexSwipeTabs'
 import { CHECKIN_7DAY_REWARDS, DAILY_FIRST_WIN_COINS, getNextCheckinDay } from '@/core/retentionRewards'
@@ -233,12 +233,13 @@ export class MaomaoCanvasApp {
   private victoryGuard = new VictorySettlementGuard()
   private activeVictoryHooks: VictoryGuardHooks | null = null
   private juiceFx = new CinematicJuiceFxEngine()
-  private topStage = new TopPetStageWidget()
+  private topStage = new AliveTopPetStage()
   private topStageOn = getTopPetStageEnabled()
   private comboBadgeText = ''
   private comboBadgeUntil = 0
   private stageCenter = { x: 188, y: 180 }
   private waveFlashCells = new Map<string, number>()
+  private cellRevealedAt = new Map<string, number>()
   private devTapDetector = new SecretTapDetector(7, 2500)
 
   private hitRects: HitRect[] = []
@@ -622,6 +623,7 @@ export class MaomaoCanvasApp {
     const res = this.engine.setCellX(r, c, targetX, recordSnap)
     if (res.type === 'marked_x') {
       this.vibrate('light')
+      this.topStage.notifyPlayerActivity()
       this.cellBounce.set(`${r},${c}`, { kind: 'tap', start: this.now })
       const cx = this.boardRect.x + (c + 0.5) * (this.boardRect.cellSize + this.boardRect.gap)
       const cy = this.boardRect.y + (r + 0.5) * (this.boardRect.cellSize + this.boardRect.gap)
@@ -658,6 +660,7 @@ export class MaomaoCanvasApp {
       const key = `${r},${c}`
       this.justRevealedKey = key
       this.justRevealedStart = this.now
+      this.cellRevealedAt.set(key, this.now)
       this.cellBounce.set(key, { kind: 'reveal', start: this.now })
       const sp = new CanvasSprite20Instance(12)
       sp.playOnce()
@@ -710,7 +713,7 @@ export class MaomaoCanvasApp {
           },
           onHaptic: (strength) => this.vibrate(strength)
         })
-        this.topStage.trigger(combo >= 2 ? 'hype' : 'happy', this.stageCenter.x, this.stageCenter.y)
+        this.topStage.triggerCheer(combo, this.stageCenter.x, this.stageCenter.y)
       }
       this.persistRunIfMain()
 
@@ -779,7 +782,7 @@ export class MaomaoCanvasApp {
             this.winGlowStart = this.now
             this.cellSprites.forEach((s) => s.playLoop())
             this.spawnConfetti(this.p.width, this.p.height)
-            this.topStage.trigger('win', this.stageCenter.x, this.stageCenter.y)
+            this.topStage.triggerWin(this.stageCenter.x, this.stageCenter.y)
             if (this.level) {
               const catPts = this.level.solution.map(([sr, sc]) => ({
                 x: this.boardRect.x + (sc + 0.5) * (this.boardRect.cellSize + this.boardRect.gap),
@@ -806,7 +809,7 @@ export class MaomaoCanvasApp {
     } else if (res.type === 'revealed_err') {
       this.vibrate('heavy')
       healingAudio.playSfx('err')
-      this.topStage.trigger('oops', this.stageCenter.x, this.stageCenter.y)
+      this.topStage.triggerOops(this.stageCenter.x, this.stageCenter.y)
       this.shakeCell = `${r},${c}`
       this.shakeUntil = this.now + (this.engine.hearts <= 0 ? 1200 : 480)
       this.showToast('这里没有宠物哦！（红心 -1）')
@@ -821,6 +824,8 @@ export class MaomaoCanvasApp {
     this.victoryGuard.reset()
     this.activeVictoryHooks = null
     this.juiceFx.reset()
+    this.topStage.reset()
+    this.cellRevealedAt.clear()
     this.comboBadgeUntil = 0
     const saved = !daily && !forceReset ? this.player.data.savedRun : null
     const resuming = !!(saved && saved.levelId === lvId)
@@ -1620,24 +1625,39 @@ export class MaomaoCanvasApp {
 
     const subY = top + 42
 
-    // Compute tight board tray + rule banner + 74px Top Pet Stage (+10px top clearance so ears never hit rule banner!)
+    // Compute tight board tray + rule banner + 84px Alive Top Pet Stage (76x76 pet, +10px top clearance!)
     const dockReserve = 104
     const cardH = 44
     const showStage = this.topStageOn && this.level.id !== 0 && this.onboardingStep === 'DONE'
-    const stageH = showStage ? 74 : 0
+    const stageH = showStage ? 84 : 0
     const topStart = subY + 34
     const maxBoard = Math.min(W - 24, H - topStart - cardH - stageH - 12 - dockReserve)
     const trayPad = 11
     const trayX = (W - maxBoard) / 2
     const availH = H - topStart - dockReserve
     const groupH = cardH + stageH + 12 + maxBoard
-    const ruleY = topStart + Math.max(0, Math.floor((availH - groupH) * 0.28))
-    const stageY = ruleY + cardH + 44
+    const ruleY = topStart + Math.max(0, Math.floor((availH - groupH) * 0.25))
+    const stageY = ruleY + cardH + 48
     const trayY = ruleY + cardH + stageH + 12
 
     if (showStage) {
       this.stageCenter = { x: W / 2, y: stageY }
-      this.topStage.render(ctx, this.assets.getThumb(this.player.data.equippedPet) || null, W / 2, stageY, 54, this.now)
+      const catPoses = {
+        idle: this.assets.getUiImage('cat_stage_idle') || null,
+        think: this.assets.getUiImage('cat_stage_think') || null,
+        cheer: this.assets.getUiImage('cat_stage_cheer') || null,
+        oops: this.assets.getUiImage('cat_stage_oops') || null
+      }
+      this.topStage.render(
+        ctx,
+        this.player.data.equippedPet === 'cat',
+        catPoses,
+        this.assets.getThumb(this.player.data.equippedPet) || null,
+        W / 2,
+        stageY,
+        76,
+        this.now
+      )
     }
 
     // In-game "⚡ 自动清格" commercial privilege pill (left blank area beside Top Pet Stage)
@@ -1899,7 +1919,22 @@ export class MaomaoCanvasApp {
             cellSp = new CanvasSprite20Instance(12)
             this.cellSprites.set(key, cellSp)
           }
+          const revealAge = this.now - (this.cellRevealedAt.get(key) || 0)
+          const aliveTr = computeBoardTilePetTransform(revealAge, this.now, r * 13 + c * 7)
+          ctx.save()
+          ctx.translate(0, aliveTr.offsetY)
+          ctx.rotate(aliveTr.rotation)
+          ctx.scale(aliveTr.scaleX, aliveTr.scaleY)
           this.drawPet(cellPetId, 0, -2, cellSize * 0.96 * petScale * (isJust ? rFx.hopBoost : 1), isJust || isWin, false, extraDx, extraRot, cellSp)
+          ctx.restore()
+          if (aliveTr.showMiniHeart) {
+            ctx.save()
+            ctx.font = `${Math.max(10, Math.round(cellSize * 0.24))}px sans-serif`
+            ctx.textAlign = 'center'
+            ctx.textBaseline = 'middle'
+            ctx.fillText('❤️', cellSize * 0.28, -cellSize * 0.30)
+            ctx.restore()
+          }
         }
 
         if (this.shakeCell === key && this.now < this.shakeUntil) {

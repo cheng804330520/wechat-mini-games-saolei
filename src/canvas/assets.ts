@@ -48,6 +48,17 @@ export class AssetStore {
         })
         .catch(() => {})
     )
+    // Preload 4 full-body Orange Cat stage pose WebP images
+    for (const pose of ['idle', 'think', 'cheer', 'oops']) {
+      tasks.push(
+        platform
+          .createImage(`assets/stage/cat_stage_${pose}.webp`)
+          .then((img) => {
+            this.uiImages.set(`cat_stage_${pose}`, img)
+          })
+          .catch(() => {})
+      )
+    }
 
     // Preload 10 normal + 10 colorblind 3D jelly tile PNGs
     for (const tile of JELLY_TILES_10) {
