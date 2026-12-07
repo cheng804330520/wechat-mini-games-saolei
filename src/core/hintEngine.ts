@@ -19,6 +19,8 @@ export const JELLY_PALETTE: ColorMeta[] = [
   { id: 5, name: '焦糖鲜橙', bg: '#FF7A1A', border: '#C24D00' },
   { id: 6, name: '深海松石', bg: '#14B8A6', border: '#0F766E' },
   { id: 7, name: '柔雾灰蓝', bg: '#8B9BB4', border: '#5F6F87' },
+  { id: 8, name: '石榴绯红', bg: '#E11D48', border: '#9F1239' },
+  { id: 9, name: '星夜靛蓝', bg: '#4F46E5', border: '#3730A3' },
 ];
 
 export function getColorName(regionId: number): string {

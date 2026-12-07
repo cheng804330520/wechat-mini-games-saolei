@@ -257,7 +257,8 @@ export class MaomaoCanvasApp {
     this.now = Date.now()
     this.lastFrameTs = this.now
     this.nextGlanceTs = this.now + 2800
-    this.juiceFx.setMode(getJuiceFxMode())
+    const savedMode = getJuiceFxMode()
+    this.juiceFx.setMode(savedMode === 'candy' ? 'candy' : 'rainbow')
     initWeChatShareMenu(() => ({
       level: this.player.data.currentLevel,
       streak: this.player.data.winStreak
@@ -1799,19 +1800,31 @@ export class MaomaoCanvasApp {
           ctx.fill()
         }
 
-        // 2px crisp white separator between different regions
-        ctx.strokeStyle = 'rgba(255,255,255,0.92)'
-        ctx.lineWidth = 2
+        // 2.5px crisp dark translucent region separator between different regionIds (crystal clear on 10x10!)
+        ctx.strokeStyle = 'rgba(30, 41, 59, 0.58)'
+        ctx.lineWidth = 2.5
         if (r > 0 && this.level.regions[r - 1][c] !== this.level.regions[r][c]) {
           ctx.beginPath()
-          ctx.moveTo(-cellSize / 2 + 2, -cellSize / 2)
-          ctx.lineTo(cellSize / 2 - 2, -cellSize / 2)
+          ctx.moveTo(-cellSize / 2, -cellSize / 2)
+          ctx.lineTo(cellSize / 2, -cellSize / 2)
+          ctx.stroke()
+        }
+        if (r < n - 1 && this.level.regions[r + 1][c] !== this.level.regions[r][c]) {
+          ctx.beginPath()
+          ctx.moveTo(-cellSize / 2, cellSize / 2)
+          ctx.lineTo(cellSize / 2, cellSize / 2)
           ctx.stroke()
         }
         if (c > 0 && this.level.regions[r][c - 1] !== this.level.regions[r][c]) {
           ctx.beginPath()
-          ctx.moveTo(-cellSize / 2, -cellSize / 2 + 2)
-          ctx.lineTo(-cellSize / 2, cellSize / 2 - 2)
+          ctx.moveTo(-cellSize / 2, -cellSize / 2)
+          ctx.lineTo(-cellSize / 2, cellSize / 2)
+          ctx.stroke()
+        }
+        if (c < n - 1 && this.level.regions[r][c + 1] !== this.level.regions[r][c]) {
+          ctx.beginPath()
+          ctx.moveTo(cellSize / 2, -cellSize / 2)
+          ctx.lineTo(cellSize / 2, cellSize / 2)
           ctx.stroke()
         }
 
@@ -2712,7 +2725,7 @@ export class MaomaoCanvasApp {
       ctx.fillText('特效风格', cx + 34, fxRowY + 22)
       this.drawPillText(cx + cw - 156, fxRowY + 7, 126, 30, JUICE_FX_LABELS[this.juiceFx.mode], '#7C3AED', '#FFFFFF', 12.5)
       this.addHit('set_fx_mode', cx + 20, fxRowY, cw - 40, 44, () => {
-        const order: JuiceFxMode[] = ['rainbow', 'candy', 'lightning']
+        const order: JuiceFxMode[] = ['rainbow', 'candy']
         const next = order[(order.indexOf(this.juiceFx.mode) + 1) % order.length]
         this.juiceFx.setMode(next)
         setJuiceFxMode(next)
@@ -3194,7 +3207,7 @@ export class MaomaoCanvasApp {
       ctx.fillText('特效风格', cx + 34, pFxY + 22)
       this.drawPillText(cx + cw - 156, pFxY + 7, 126, 30, JUICE_FX_LABELS[this.juiceFx.mode], '#7C3AED', '#FFFFFF', 12.5)
       this.addHit('pause_fx_mode', cx + 20, pFxY, cw - 40, 44, () => {
-        const order: JuiceFxMode[] = ['rainbow', 'candy', 'lightning']
+        const order: JuiceFxMode[] = ['rainbow', 'candy']
         const next = order[(order.indexOf(this.juiceFx.mode) + 1) % order.length]
         this.juiceFx.setMode(next)
         setJuiceFxMode(next)
@@ -3481,7 +3494,32 @@ export class MaomaoCanvasApp {
         this.player.addCoins(1000)
         this.showToast('🪙 已增加 +1000 金币')
       })
-      // Quick jump chips: Lv 27 / Lv 350 (10x10) / Lv 1000
+      // Arbitrary level jump (1-1000) + Quick jump chips: Lv 27 / Lv 350 (10x10) / Lv 1000
+      this.drawPillText(cx + 24, cy + 168, cw - 48, 38, '🔢 输入任意关卡号跳转（1–1000）', '#EDE9FE', '#6D28D9', 14)
+      this.addHit('dev_jump_input', cx + 24, cy + 168, cw - 48, 38, () => {
+        const applyJump = (val: string | null) => {
+          const lv = Math.max(1, Math.min(TOTAL_LEVELS, Math.floor(Number(val) || 0)))
+          if (!lv) return
+          this.player.data.currentLevel = lv
+          this.player.data.savedRun = null
+          this.player.save()
+          this.modal = ''
+          this.showToast(`🚀 已跳转至第 ${lv} 关`)
+        }
+        const wxAny = (globalThis as any).wx
+        if (this.p.isWechat && wxAny && typeof wxAny.showModal === 'function') {
+          wxAny.showModal({
+            title: '跳转到指定关卡',
+            editable: true,
+            placeholderText: `输入 1 ~ ${TOTAL_LEVELS}`,
+            success: (res: any) => {
+              if (res.confirm && res.content) applyJump(res.content)
+            }
+          })
+        } else if (typeof window !== 'undefined' && typeof window.prompt === 'function') {
+          applyJump(window.prompt(`请输入要跳转的关卡号 (1-${TOTAL_LEVELS})：`, String(this.player.data.currentLevel)))
+        }
+      })
       const jw = (cw - 64) / 3
       const jumps = [
         { lv: 27, lbl: '跳第27关' },
@@ -3490,8 +3528,8 @@ export class MaomaoCanvasApp {
       ]
       jumps.forEach((j, idx) => {
         const jx = cx + 24 + idx * (jw + 8)
-        this.drawPillText(jx, cy + 170, jw, 40, j.lbl, '#E0F2FE', '#0284C7', 12.5)
-        this.addHit(`dev_jump_${j.lv}`, jx, cy + 170, jw, 40, () => {
+        this.drawPillText(jx, cy + 214, jw, 38, j.lbl, '#E0F2FE', '#0284C7', 12.5)
+        this.addHit(`dev_jump_${j.lv}`, jx, cy + 214, jw, 38, () => {
           this.player.data.currentLevel = j.lv
           this.player.data.savedRun = null
           this.player.save()
@@ -3499,8 +3537,8 @@ export class MaomaoCanvasApp {
           this.showToast(`🚀 已跳转至第 ${j.lv} 关`)
         })
       })
-      this.drawPillText(cx + 24, cy + 224, cw - 48, 42, '🔄 重置本地存档（测试用）', '#FEE2E2', '#DC2626', 15)
-      this.addHit('dev_reset', cx + 24, cy + 224, cw - 48, 42, () => {
+      this.drawPillText(cx + 24, cy + 262, cw - 48, 42, '🔄 重置本地存档（测试用）', '#FEE2E2', '#DC2626', 15)
+      this.addHit('dev_reset', cx + 24, cy + 262, cw - 48, 42, () => {
         this.player.clearSave()
         this.player.data.stamina = addStaminaOverhaul(MAX_STAMINA)
         this.modal = ''
