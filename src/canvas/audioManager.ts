@@ -1,5 +1,8 @@
 // Drop-in HealingAudioManager adapted for unified Canvas H5 (./audio/) & WeChat Mini Game (static/audio/)
+import { dualBgm } from '@/core/dualBgmPlayer'
+import { organicSfx, type OrganicSfxKey } from '@/core/organicSfxPlayer'
 import { SKINS_BY_ID } from '@/data/skinsCatalog48'
+import { ensureSkinsSubpackageLoaded } from '@/data/Sprite20Player'
 
 export type SfxName =
   | 'x'
@@ -56,22 +59,31 @@ class HealingAudioManager {
         wxAny.setInnerAudioOption({ obeyMuteSwitch: false, mixWithOther: false })
       }
       this.unlocked = true
+      ensureSkinsSubpackageLoaded('skins').then((ok) => {
+        if (ok) {
+          dualBgm.markReady()
+          organicSfx.markReady()
+        }
+      })
+    } else {
+      dualBgm.markReady()
+      organicSfx.markReady()
     }
   }
 
   /** Call synchronously on first touchstart / click */
   public unlockOnFirstGesture() {
-    if (this.unlocked) return
-    this.unlocked = true
+    if (!this.unlocked) {
+      this.unlocked = true
+    }
     if (this.bgmEnabled && this.currentScene) {
-      this.playBgm(this.currentScene)
+      dualBgm.setScene(this.currentScene === 'play' ? 'game' : 'home', true)
     }
   }
 
   public setBgmEnabled(on: boolean) {
     this.bgmEnabled = on
-    if (!on) this.fadeBgmTo(0, 350, true)
-    else if (this.currentScene && this.unlocked) this.playBgm(this.currentScene)
+    dualBgm.setEnabled(on)
   }
 
   public setSfxEnabled(on: boolean) {
@@ -83,43 +95,18 @@ class HealingAudioManager {
   }
 
   public playBgm(scene: 'home' | 'play') {
-    const file = 'bgm_lively_96bpm.mp3'
-    if (this.currentScene === scene && this.bgmAudio && this.bgmEnabled && this.unlocked) return
     this.currentScene = scene
-    if (!this.bgmEnabled || !this.unlocked) return
-    // Keep same lively 96 BPM track playing smoothly across scenes without hard cut
-    if (this.bgmAudio && this.currentVol > 0.02) return
-
-    const startNew = () => {
-      if (!this.bgmAudio) {
-        this.bgmAudio = this.createCtx(this.resolveSrc(file), true)
-      } else {
-        this.bgmAudio.src = this.resolveSrc(file)
-      }
-      this.currentVol = 0.01
-      try {
-        this.bgmAudio.volume = 0.01
-        const p = this.bgmAudio.play()
-        if (p && typeof p.catch === 'function') p.catch(() => {})
-      } catch {
-        // ignore
-      }
-      this.fadeBgmTo(BGM_BASE_VOL, 500, false)
-    }
-
-    if (this.bgmAudio && this.currentVol > 0.02) {
-      this.fadeBgmTo(0, 350, true, startNew)
-    } else {
-      startNew()
-    }
+    dualBgm.setScene(scene === 'play' ? 'game' : 'home', this.bgmEnabled)
   }
 
   public pauseBgm() {
-    try {
-      this.bgmAudio?.pause()
-    } catch {
-      // ignore
-    }
+    dualBgm.pauseAll()
+  }
+
+  public playOrganicSfx(key: OrganicSfxKey): boolean {
+    if (!this.sfxEnabled) return true
+    this.unlockOnFirstGesture()
+    return organicSfx.play(key, this.sfxEnabled)
   }
 
   public playPetSfx(petId: string) {
@@ -139,6 +126,19 @@ class HealingAudioManager {
   public playSfx(name: SfxName, duckBgm = false, pitchBase = 1.0, exactPitch = false) {
     if (!this.sfxEnabled) return
     this.unlockOnFirstGesture()
+    const organicMap: Partial<Record<SfxName, OrganicSfxKey>> = {
+      x: 'tap_mark',
+      reveal_pop: 'place_pet',
+      clear: 'clear_wave',
+      err: 'wrong',
+      win: 'victory',
+      coin: 'coin',
+      click: 'btn'
+    }
+    const orgKey = organicMap[name]
+    if (orgKey && organicSfx.play(orgKey, this.sfxEnabled)) {
+      return
+    }
     const file = CRISP_SFX_FILE_MAP[name] || `sfx_${name}.mp3`
     const src = this.resolveSrc(file)
     let ctx = this.sfxPool.get(name)

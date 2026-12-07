@@ -69,6 +69,7 @@ import {
 import { getDailyLevel, getLevelById, getMainLevelSync, TOTAL_LEVELS } from '@/core/levelLoader'
 import { computeBoardTilePetTransform } from '@/core/petAliveAnimator'
 import { PetRarity60FpsAnimator, type PetRarity } from '@/core/petRarity60fpsAnimator'
+import { drawUiIcon, preloadUiIcons } from '@/core/uiIconRegistry'
 import {
   checkNewUnlockForLevel,
   isFeatureUnlocked,
@@ -277,6 +278,7 @@ export class MaomaoCanvasApp {
     this.player.data.vibrateOn = initVibrationSetting()
     this.selectedShopPetId = this.player.data.equippedPet
     this.shopPreviewSprite.playLoop()
+    preloadUiIcons()
     healingAudio.init(this.player.data.bgmOn, this.player.data.sfxOn, platform.isWechat)
     healingAudio.playBgm('home')
     this.now = Date.now()
@@ -1391,7 +1393,7 @@ export class MaomaoCanvasApp {
     this.addHit('home_settings', 14, top, 34, 32, () => { this.modal = 'settings' })
 
     this.drawPillBg(54, top, 86, 34)
-    drawCoinIcon(ctx, 70, top + 17, 9)
+    drawUiIcon(ctx, 'coin', 70, top + 17, 22)
     ctx.fillStyle = '#4E342E'
     ctx.font = this.fDisp(16, 800)
     ctx.textAlign = 'left'
@@ -1399,7 +1401,7 @@ export class MaomaoCanvasApp {
     ctx.fillText(String(this.player.data.coins), 84, top + 17)
 
     this.drawPillBg(146, top, 102, 34)
-    drawBoltIcon(ctx, 162, top + 17, 8.5)
+    drawUiIcon(ctx, 'energy', 162, top + 17, 22)
     ctx.fillStyle = '#4E342E'
     ctx.font = this.fDisp(16, 800)
     ctx.fillText(`${this.player.data.stamina}/${MAX_STAMINA}`, 174, top + 17)
@@ -1470,64 +1472,69 @@ export class MaomaoCanvasApp {
       this.addHit(`side_${iconKey}`, x, y, w, h + 4, onTap)
     }
 
+    const isMinimalHome = this.player.data.currentLevel <= 2
     const sideY = Math.max(80, top + 66)
-    const unlockable = this.player.getUnlockableSkinCount()
-    const shortcutState = getShortcutRewardState()
-    drawCloudCapsule(
-      12,
-      sideY,
-      'icon_skin',
-      '皮肤',
-      () => {
-        ensureSkinsSubpackageLoaded('skins')
-        ensureSkinsSubpackageLoaded('skins2')
-        this.selectedShopPetId = this.player.data.equippedPet
-        this.shopPreviewSprite.playLoop()
-        this.modal = 'skins'
-      },
-      unlockable > 0 ? String(unlockable) : undefined
-    )
-    drawCloudCapsule(
-      12,
-      sideY + 80,
-      'icon_gift',
-      '添加桌面',
-      () => {
-        checkShortcutEligibility(undefined, () => {})
-        this.modal = 'desktopReward'
-      },
-      shortcutState.eligible && !shortcutState.claimed ? '!' : undefined
-    )
-    drawCloudCapsule(12, sideY + 160, 'icon_gameclub', '游戏圈', () => {
-      this.showToast('请在微信小游戏内进入游戏圈交流~')
-    })
-    mountTransparentGameClubOver({ left: 12, top: sideY + 160, width: 70, height: 74 })
-    drawCloudCapsule(
-      W - 82,
-      sideY,
-      'icon_checkin',
-      '签到',
-      () => { this.modal = 'checkin' },
-      this.player.canCheckin() ? '!' : undefined
-    )
-    drawCloudCapsule(W - 82, sideY + 80, 'icon_daily', '每日挑战', () => {
-      this.modal = 'dailyIntro'
-    })
-    drawCloudCapsule(W - 82, sideY + 160, 'icon_tutorial', '玩法教学', () => {
-      this.startOnboardingBoard(true)
-    })
+    if (!isMinimalHome) {
+      const unlockable = this.player.getUnlockableSkinCount()
+      const shortcutState = getShortcutRewardState()
+      drawCloudCapsule(
+        12,
+        sideY,
+        'icon_skin',
+        '皮肤',
+        () => {
+          ensureSkinsSubpackageLoaded('skins')
+          ensureSkinsSubpackageLoaded('skins2')
+          this.selectedShopPetId = this.player.data.equippedPet
+          this.shopPreviewSprite.playLoop()
+          this.modal = 'skins'
+        },
+        unlockable > 0 ? String(unlockable) : undefined
+      )
+      drawCloudCapsule(
+        12,
+        sideY + 80,
+        'icon_gift',
+        '添加桌面',
+        () => {
+          checkShortcutEligibility(undefined, () => {})
+          this.modal = 'desktopReward'
+        },
+        shortcutState.eligible && !shortcutState.claimed ? '!' : undefined
+      )
+      drawCloudCapsule(12, sideY + 160, 'icon_gameclub', '游戏圈', () => {
+        this.showToast('请在微信小游戏内进入游戏圈交流~')
+      })
+      mountTransparentGameClubOver({ left: 12, top: sideY + 160, width: 70, height: 74 })
+      drawCloudCapsule(
+        W - 82,
+        sideY,
+        'icon_checkin',
+        '签到',
+        () => { this.modal = 'checkin' },
+        this.player.canCheckin() ? '!' : undefined
+      )
+      drawCloudCapsule(W - 82, sideY + 80, 'icon_daily', '每日挑战', () => {
+        this.modal = 'dailyIntro'
+      })
+      drawCloudCapsule(W - 82, sideY + 160, 'icon_tutorial', '玩法教学', () => {
+        this.startOnboardingBoard(true)
+      })
 
-    // Center streak badge -> v1.0.9 merged stamina-refund + streak progress pill
-    this.drawPillText(
-      W / 2 - 134,
-      top + 44,
-      268,
-      26,
-      `⚡ 通关退体力 · 连胜 ${this.player.data.winStreak % 3}/3 送 20币+1思路`,
-      'rgba(255,255,255,0.92)',
-      '#C24D00',
-      12
-    )
+      // Center streak badge -> v1.0.9 merged stamina-refund + streak progress pill
+      this.drawPillText(
+        W / 2 - 134,
+        top + 44,
+        268,
+        26,
+        `⚡ 通关退体力 · 连胜 ${this.player.data.winStreak % 3}/3 送 20币+1思路`,
+        'rgba(255,255,255,0.92)',
+        '#C24D00',
+        12
+      )
+    } else {
+      setGameClubVisible(false)
+    }
 
     const bundleTop = Math.max(150, top + 126)
     const logoImg = this.assets.getUiImage('logo_maomao')
@@ -1586,7 +1593,9 @@ export class MaomaoCanvasApp {
     this.addHit('hero_pet', W / 2 - 80, cy - 80, 160, 160, () => {
       this.homePetAnim.triggerPoke(W / 2, cy, homePetRarity)
       this.vibrate('light')
-      healingAudio.playPetSfx(homePetId)
+      if (!healingAudio.playOrganicSfx('poke_pet')) {
+        healingAudio.playPetSfx(homePetId)
+      }
     })
 
     // Main 3D warm orange-gold candy CTA button (.home-cta-candy)
@@ -1706,19 +1715,20 @@ export class MaomaoCanvasApp {
 
     const subY = top + 42
 
-    // Compute tight board tray + rule banner; Auto-X golden thumb bar sits directly below board
+    // Compute tight board tray + rule banner (Lv 1-4 only; Lv 5+ & daily hide banner to give board more room)
     const maxLv = Math.max(this.player.data.currentLevel, this.player.data.clearedCount + 1)
     const showAutoX = this.level.id !== 0 && this.onboardingStep === 'DONE' && isFeatureUnlocked('auto_clear_x', maxLv)
+    const showRuleBanner = !this.isDaily && this.level.id >= 1 && this.level.id <= 4 && this.onboardingStep === 'DONE'
     const dockReserve = showAutoX ? 152 : 104
-    const cardH = 44
+    const cardH = showRuleBanner ? 44 : 0
     const topStart = subY + 34
-    const maxBoard = Math.min(W - 24, H - topStart - cardH - 12 - dockReserve)
+    const maxBoard = Math.min(W - 24, H - topStart - (showRuleBanner ? cardH + 12 : 0) - dockReserve)
     const trayPad = 11
     const trayX = (W - maxBoard) / 2
     const availH = H - topStart - dockReserve
-    const groupH = cardH + 12 + maxBoard
+    const groupH = (showRuleBanner ? cardH + 12 : 0) + maxBoard
     const ruleY = topStart + Math.max(0, Math.floor((availH - groupH) * 0.25))
-    const trayY = ruleY + cardH + 12
+    const trayY = ruleY + (showRuleBanner ? cardH + 12 : 0)
 
     // In-game "⚡ 自动清格" golden thumb-zone shimmer banner bar (directly below board, Lv 10+)
     if (showAutoX) {
@@ -1760,14 +1770,15 @@ export class MaomaoCanvasApp {
           ctx.restore()
         }
       }
-      // Left text
+      // Left 3D energy icon + text
+      drawUiIcon(ctx, 'energy', barX + 20, barY + barH / 2, 18)
       ctx.font = this.fBody(12.5, 800)
       ctx.fillStyle = axSt.isActive ? '#FFFFFF' : '#92400E'
       ctx.textAlign = 'left'
       ctx.textBaseline = 'middle'
       ctx.fillText(
-        axSt.isActive ? `⚡ 自动清格生效中 · 剩 ${axSt.remainingRounds} 局` : '⚡ 自动清格 · 找猫连锁扫全行',
-        barX + 14,
+        axSt.isActive ? `自动清格生效中 · 剩 ${axSt.remainingRounds} 局` : '自动清格 · 找猫连锁扫全行',
+        barX + 32,
         barY + barH / 2
       )
       // Right CTA pill
@@ -1803,8 +1814,8 @@ export class MaomaoCanvasApp {
       })
     }
 
-    // Unified Cream-White Candy Rule Banner (.ingame-rule-banner), 12px above board tray
-    if (this.level.id !== 0 && this.onboardingStep === 'DONE') {
+    // Unified Cream-White Candy Rule Banner (.ingame-rule-banner), Lv 1-4 only (Lv 5+ hidden; ? rule button stays)
+    if (showRuleBanner) {
       const bw = Math.min(W - 24, 356)
       const bx = (W - bw) / 2
       // 3D bottom lip
@@ -2143,29 +2154,9 @@ export class MaomaoCanvasApp {
       ctx.stroke()
 
       if (iconKey === 'magnifier') {
-        // Crisp 3D-style magnifying glass icon for "🔍 查找"
-        const mx = x + tbW / 2 - 3
-        const my = propY + 23
-        ctx.save()
-        ctx.strokeStyle = '#D97706'
-        ctx.lineWidth = 4.5
-        ctx.lineCap = 'round'
-        ctx.beginPath()
-        ctx.moveTo(mx + 8, my + 8)
-        ctx.lineTo(mx + 16, my + 16)
-        ctx.stroke()
-        ctx.fillStyle = '#E0F2FE'
-        ctx.beginPath()
-        ctx.arc(mx, my, 12, 0, Math.PI * 2)
-        ctx.fill()
-        ctx.strokeStyle = '#F59E0B'
-        ctx.lineWidth = 3.5
-        ctx.stroke()
-        ctx.fillStyle = 'rgba(255,255,255,0.8)'
-        ctx.beginPath()
-        ctx.arc(mx - 4, my - 4, 3.2, 0, Math.PI * 2)
-        ctx.fill()
-        ctx.restore()
+        drawUiIcon(ctx, 'find', x + tbW / 2, propY + 26, 38)
+      } else if (iconKey === 'icon_tool_hint') {
+        drawUiIcon(ctx, 'hint', x + tbW / 2, propY + 26, 38)
       } else {
         const img = this.assets.getUiImage(iconKey)
         if (img) {
@@ -3276,12 +3267,14 @@ export class MaomaoCanvasApp {
       ctx.fillStyle = '#3E2723'
       ctx.textAlign = 'center'
       ctx.fillText(`第 ${this.level?.id} 关 通关！`, W / 2, cy + 246)
-      this.drawPillText(W / 2 - 78, cy + 266, 156, 26, '⚡ 已返还 2 体力', '#DCFCE7', '#15803D', 12.5)
+      this.drawPillText(W / 2 - 78, cy + 266, 156, 26, '   已返还 2 体力', '#DCFCE7', '#15803D', 12.5)
+      drawUiIcon(ctx, 'energy', W / 2 - 48, cy + 279, 17)
 
       // 4. Compact streak bar (14px above & below)
       const curStreak = this.player.data.winStreak
       const bestStreak = Math.max(curStreak, this.player.data.bestStreak || 0)
-      this.drawPillText(cx + 24, cy + 306, cw - 48, 30, `🔥 连胜 ${curStreak}  ｜  🏆 最高 ${bestStreak}`, '#FEF3C7', '#B45309', 13.5)
+      this.drawPillText(cx + 24, cy + 306, cw - 48, 30, `   连胜 ${curStreak}  ｜  🏆 最高 ${bestStreak}`, '#FEF3C7', '#B45309', 13.5)
+      drawUiIcon(ctx, 'streak', W / 2 - 72, cy + 321, 18)
 
       // 5. Standalone treasure chest card (warm-white card, padding 12px 14px, 14px above & below)
       const chestProg = this.player.data.chestProgress
@@ -3299,11 +3292,12 @@ export class MaomaoCanvasApp {
       ctx.lineWidth = 1.5
       ctx.stroke()
 
-      // Row 1: left "🎁 宝箱 X/5", right "再过 Y 关领 ..."
+      // Row 1: left 3D chest icon + "宝箱 X/5", right "再过 Y 关领 ..."
+      drawUiIcon(ctx, 'chest', chCardX + 22, chCardY + 18, 18)
       ctx.font = this.fBody(13, 800)
       ctx.fillStyle = '#5D4037'
       ctx.textAlign = 'left'
-      ctx.fillText(`🎁 宝箱 ${chestProg}/5`, chCardX + 14, chCardY + 18)
+      ctx.fillText(`宝箱 ${chestProg}/5`, chCardX + 34, chCardY + 18)
       ctx.font = this.fBody(12, 700)
       ctx.fillStyle = '#B45309'
       ctx.textAlign = 'right'

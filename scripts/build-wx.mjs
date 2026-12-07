@@ -65,6 +65,7 @@ fs.cpSync(path.join(ROOT, 'src', 'static', 'audio'), path.join(OUT, 'static', 'a
 fs.cpSync(path.join(ROOT, 'src', 'static', 'assets', 'thumbs'), path.join(OUT, 'assets', 'thumbs'), { recursive: true })
 fs.cpSync(path.join(ROOT, 'src', 'static', 'assets', 'tiles'), path.join(OUT, 'assets', 'tiles'), { recursive: true })
 fs.cpSync(path.join(ROOT, 'src', 'static', 'assets', 'ui'), path.join(OUT, 'assets', 'ui'), { recursive: true })
+fs.cpSync(path.join(ROOT, 'src', 'static', 'assets', 'ui_icons'), path.join(OUT, 'assets', 'ui_icons'), { recursive: true })
 fs.mkdirSync(path.join(OUT, 'assets', 'fonts'), { recursive: true })
 fs.copyFileSync(
   path.join(ROOT, 'src', 'static', 'assets', 'fonts', 'maomao_kuaile_subset.ttf'),
@@ -79,6 +80,9 @@ fs.copyFileSync(
 const subOut = path.join(OUT, 'subpackages', 'skins')
 fs.mkdirSync(subOut, { recursive: true })
 fs.cpSync(path.join(ROOT, 'src', 'static', 'subpackages', 'skins', 'pets_4f'), path.join(subOut, 'pets_4f'), {
+  recursive: true
+})
+fs.cpSync(path.join(ROOT, 'src', 'static', 'subpackages', 'skins', 'audio'), path.join(subOut, 'audio'), {
   recursive: true
 })
 fs.writeFileSync(path.join(subOut, 'game.js'), 'module.exports = {};\n')
