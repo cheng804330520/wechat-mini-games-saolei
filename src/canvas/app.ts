@@ -254,11 +254,8 @@ export class MaomaoCanvasApp {
   private victoryGuard = new VictorySettlementGuard()
   private activeVictoryHooks: VictoryGuardHooks | null = null
   private juiceFx = new CinematicJuiceFxEngine()
-  private topStage = new AliveTopPetStage()
-  private topStageOn = getTopPetStageEnabled()
   private comboBadgeText = ''
   private comboBadgeUntil = 0
-  private stageCenter = { x: 188, y: 180 }
   private waveFlashCells = new Map<string, number>()
   private cellRevealedAt = new Map<string, number>()
   private devTapDetector = new SecretTapDetector(7, 2500)
@@ -663,7 +660,6 @@ export class MaomaoCanvasApp {
     const res = this.engine.setCellX(r, c, targetX, recordSnap)
     if (res.type === 'marked_x') {
       this.vibrate('light')
-      this.topStage.notifyPlayerActivity()
       this.cellBounce.set(`${r},${c}`, { kind: 'tap', start: this.now })
       const cx = this.boardRect.x + (c + 0.5) * (this.boardRect.cellSize + this.boardRect.gap)
       const cy = this.boardRect.y + (r + 0.5) * (this.boardRect.cellSize + this.boardRect.gap)
@@ -754,7 +750,6 @@ export class MaomaoCanvasApp {
           },
           onHaptic: (strength) => this.vibrate(strength)
         })
-        this.topStage.triggerCheer(combo, this.stageCenter.x, this.stageCenter.y)
       }
       this.persistRunIfMain()
 
@@ -823,7 +818,6 @@ export class MaomaoCanvasApp {
             this.winGlowStart = this.now
             this.cellSprites.forEach((s) => s.playLoop())
             this.spawnConfetti(this.p.width, this.p.height)
-            this.topStage.triggerWin(this.stageCenter.x, this.stageCenter.y)
             if (this.level) {
               const catPts = this.level.solution.map(([sr, sc]) => ({
                 x: this.boardRect.x + (sc + 0.5) * (this.boardRect.cellSize + this.boardRect.gap),
@@ -850,7 +844,6 @@ export class MaomaoCanvasApp {
     } else if (res.type === 'revealed_err') {
       this.vibrate('heavy')
       healingAudio.playSfx('err')
-      this.topStage.triggerOops(this.stageCenter.x, this.stageCenter.y)
       this.shakeCell = `${r},${c}`
       this.shakeUntil = this.now + (this.engine.hearts <= 0 ? 1200 : 480)
       this.showToast('这里没有宠物哦！（红心 -1）')
@@ -865,7 +858,6 @@ export class MaomaoCanvasApp {
     this.victoryGuard.reset()
     this.activeVictoryHooks = null
     this.juiceFx.reset()
-    this.topStage.reset()
     this.cellRevealedAt.clear()
     this.activeLogicHint = null
     this.comboBadgeUntil = 0
@@ -1695,56 +1687,29 @@ export class MaomaoCanvasApp {
 
     const subY = top + 42
 
-    // Compute tight board tray + rule banner + 84px Alive Top Pet Stage (progressive unlock Lv 7+)
+    // Compute tight board tray + rule banner + compact single-row strip for Auto-X & Combo Badge
     const maxLv = Math.max(this.player.data.currentLevel, this.player.data.clearedCount + 1)
     const dockReserve = 104
     const cardH = 44
-    const showStage =
-      this.topStageOn &&
-      this.level.id !== 0 &&
-      this.onboardingStep === 'DONE' &&
-      isFeatureUnlocked('pet_dex_stage', maxLv)
-    const stageH = showStage ? 84 : 0
+    const showAutoX = this.level.id !== 0 && this.onboardingStep === 'DONE' && isFeatureUnlocked('auto_clear_x', maxLv)
+    const stripH = showAutoX ? 34 : 0
     const topStart = subY + 34
-    const maxBoard = Math.min(W - 24, H - topStart - cardH - stageH - 12 - dockReserve)
+    const maxBoard = Math.min(W - 24, H - topStart - cardH - stripH - 12 - dockReserve)
     const trayPad = 11
     const trayX = (W - maxBoard) / 2
     const availH = H - topStart - dockReserve
-    const groupH = cardH + stageH + 12 + maxBoard
+    const groupH = cardH + stripH + 12 + maxBoard
     const ruleY = topStart + Math.max(0, Math.floor((availH - groupH) * 0.25))
-    const stageY = ruleY + cardH + 54
-    const trayY = ruleY + cardH + stageH + 12
+    const stripY = ruleY + cardH + 6
+    const trayY = ruleY + cardH + stripH + 12
 
-    if (showStage) {
-      this.stageCenter = { x: W / 2, y: stageY }
-      const catPoses = {
-        idle: this.assets.getStagePose('idle') || null,
-        think: this.assets.getStagePose('think') || null,
-        cheer: this.assets.getStagePose('cheer') || null,
-        oops: this.assets.getStagePose('oops') || null
-      }
-      const eqPet = this.player.data.equippedPet
-      const isOrangeCat = !eqPet || eqPet === 'cat' || eqPet === 'orange_cat'
-      this.topStage.render(
-        ctx,
-        isOrangeCat,
-        catPoses,
-        this.assets.getThumb(eqPet || 'cat') || null,
-        W / 2,
-        stageY,
-        76,
-        this.now
-      )
-    }
-
-    // In-game "⚡ 自动清格" commercial privilege pill (progressive unlock Lv 10+)
-    if (this.level.id !== 0 && this.onboardingStep === 'DONE' && isFeatureUnlocked('auto_clear_x', maxLv)) {
+    // In-game "⚡ 自动清格" commercial privilege pill (left of compact single row, Lv 10+)
+    if (showAutoX) {
       const axSt = getAutoXStatus()
       const axW = axSt.isActive ? 124 : 96
-      const axY = showStage ? stageY - 14 : ruleY + cardH + 4
       const axLbl = axSt.isActive ? `⚡ 自动清格(${axSt.remainingRounds}局)` : '⚡ 自动清格'
-      this.drawPillText(12, axY, axW, 28, axLbl, axSt.isActive ? '#22C55E' : '#FEF3C7', axSt.isActive ? '#FFFFFF' : '#B45309', 12.5)
-      this.addHit('btn_auto_x', 12, axY, axW, 28, () => {
+      this.drawPillText(12, stripY, axW, 28, axLbl, axSt.isActive ? '#22C55E' : '#FEF3C7', axSt.isActive ? '#FFFFFF' : '#B45309', 12.5)
+      this.addHit('btn_auto_x', 12, stripY, axW, 28, () => {
         healingAudio.playSfx('click')
         this.modal = 'autoXModal'
       })
@@ -2034,7 +1999,7 @@ export class MaomaoCanvasApp {
     if (this.comboBadgeText && this.now < this.comboBadgeUntil) {
       const cbW = 124
       const cbX = W - cbW - 12
-      const cbY = showStage ? stageY - 14 : Math.max(ruleY - 30, top + 42)
+      const cbY = showAutoX ? stripY : Math.max(ruleY - 30, top + 42)
       this.drawPillText(cbX, cbY, cbW, 28, this.comboBadgeText, '#7C3AED', '#FDE047', 13)
     }
 
@@ -2652,7 +2617,12 @@ export class MaomaoCanvasApp {
           : this.modal === 'checkin'
             ? 430
         : this.modal === 'win'
-          ? 488
+          ? Math.min(
+              H - 28,
+              492 +
+                (this.lastFirstWinToday && !this.claimedFirstWinAd && isRewardedAdAvailable() ? 48 : 0) +
+                (isRewardedAdAvailable() ? 68 : 0)
+            )
           : this.modal === 'desktopReward' || this.modal === 'guide'
             ? 404
             : this.modal === 'ageRating'
@@ -3042,14 +3012,6 @@ export class MaomaoCanvasApp {
             this.player.data.colorblind = !this.player.data.colorblind
             this.player.save()
           }
-        },
-        {
-          label: '顶部萌宠舞台',
-          on: this.topStageOn,
-          toggle: () => {
-            this.topStageOn = !this.topStageOn
-            setTopPetStageEnabled(this.topStageOn)
-          }
         }
       ]
       rows.forEach((row, i) => {
@@ -3168,31 +3130,32 @@ export class MaomaoCanvasApp {
       this.drawPillText(cx + 24, cy + 196, cw - 48, 48, '立即开始挑战', '#A855F7', '#FFFFFF')
       this.addHit('daily_go', cx + 24, cy + 196, cw - 48, 48, () => this.startLevel(1, true))
     } else if (this.modal === 'win') {
-      // 1. Golden crown + Red-gold ribbon "获得胜利" + Rotating sunburst
+      // 1. Slow rotating soft golden sunbeams behind enlarged 148x148 hero pet
+      const petCy = cy + 144
       ctx.save()
-      ctx.translate(W / 2, cy + 114)
-      ctx.rotate(this.now / 1200)
+      ctx.translate(W / 2, petCy)
+      ctx.rotate(this.now / 2600)
       for (let i = 0; i < 12; i++) {
         ctx.rotate(Math.PI / 6)
-        ctx.fillStyle = 'rgba(255, 224, 46, 0.25)'
+        ctx.fillStyle = 'rgba(255, 224, 46, 0.22)'
         ctx.beginPath()
         ctx.moveTo(0, 0)
-        ctx.lineTo(-12, -88)
-        ctx.lineTo(12, -88)
+        ctx.lineTo(-13, -86)
+        ctx.lineTo(13, -86)
         ctx.closePath()
         ctx.fill()
       }
       ctx.restore()
 
       // Crown icon above ribbon
-      ctx.font = '900 26px sans-serif'
+      ctx.font = '900 24px sans-serif'
       ctx.textAlign = 'center'
-      ctx.fillText('👑', W / 2, cy + 16)
+      ctx.fillText('👑', W / 2, cy + 14)
       // Red-gold ribbon banner
-      const ribW = 204
+      const ribW = 200
       const ribX = W / 2 - ribW / 2
-      const ribY = cy + 28
-      this.roundRect(ribX, ribY, ribW, 38, 19)
+      const ribY = cy + 24
+      this.roundRect(ribX, ribY, ribW, 36, 18)
       const gRib = ctx.createLinearGradient(ribX, ribY, ribX + ribW, ribY)
       gRib.addColorStop(0, '#EF4444')
       gRib.addColorStop(0.5, '#F59E0B')
@@ -3202,47 +3165,78 @@ export class MaomaoCanvasApp {
       ctx.strokeStyle = '#FEF08A'
       ctx.lineWidth = 2.5
       ctx.stroke()
-      ctx.font = this.fDisp(22, 900)
+      ctx.font = this.fDisp(21, 900)
       ctx.fillStyle = '#FFFFFF'
-      ctx.fillText('获得胜利', W / 2, ribY + 19)
+      ctx.fillText('获得胜利', W / 2, ribY + 18)
 
-      // 2. Centered large 20-frame live pet
-      this.drawPet(this.player.data.equippedPet, W / 2, cy + 124, 114, false, false, 0, 0, this.shopPreviewSprite)
+      // 2. Enlarged central hero pet (148x148) with gentle Q-elastic breathing scale
+      const petBreath = 1 + 0.035 * Math.sin(this.now / 380)
+      ctx.save()
+      ctx.translate(W / 2, petCy)
+      ctx.scale(petBreath, 2 - petBreath)
+      this.drawPet(this.player.data.equippedPet, 0, 0, 148, false, false, 0, 0, this.shopPreviewSprite)
+      ctx.restore()
 
-      // 3. Level title + Stamina refund notice + Streak badge + Chest progress bar
-      ctx.font = this.fDisp(20, 900)
-      ctx.fillStyle = '#4E342E'
-      ctx.fillText(`第 ${this.level?.id} 关 通关！`, W / 2, cy + 184)
-      ctx.font = this.fBody(12.5, 800)
-      ctx.fillStyle = '#16A34A'
-      ctx.fillText('⚡ 完美通关！已返还 2 体力', W / 2, cy + 202)
+      // 3. Title (24px bold, 16px clear gap below pet) + standalone light-green stamina refund pill (8px below)
+      ctx.font = this.fDisp(24, 900)
+      ctx.fillStyle = '#3E2723'
+      ctx.textAlign = 'center'
+      ctx.fillText(`第 ${this.level?.id} 关 通关！`, W / 2, cy + 246)
+      this.drawPillText(W / 2 - 78, cy + 266, 156, 26, '⚡ 已返还 2 体力', '#DCFCE7', '#15803D', 12.5)
 
+      // 4. Compact streak bar (14px above & below)
       const curStreak = this.player.data.winStreak
       const bestStreak = Math.max(curStreak, this.player.data.bestStreak || 0)
-      this.drawPillText(cx + 28, cy + 214, cw - 56, 26, `🏆 当前连胜：${curStreak}  |  最高连胜：${bestStreak}`, '#FEF3C7', '#B45309', 13.5)
+      this.drawPillText(cx + 24, cy + 306, cw - 48, 30, `🔥 连胜 ${curStreak}  ｜  🏆 最高 ${bestStreak}`, '#FEF3C7', '#B45309', 13.5)
 
+      // 5. Standalone treasure chest card (warm-white card, padding 12px 14px, 14px above & below)
       const chestProg = this.player.data.chestProgress
       const remainChest = Math.max(0, 5 - chestProg)
       const nextChestLv = Math.ceil(((this.level?.id || 1) + remainChest) / 5) * 5
       const nextChestReward = getChestRewardForLevel(nextChestLv)
-      ctx.font = this.fBody(13.5, 700)
-      ctx.fillStyle = '#795548'
+      const chCardX = cx + 20
+      const chCardY = cy + 350
+      const chCardW = cw - 40
+      const chCardH = 54
+      this.roundRect(chCardX, chCardY, chCardW, chCardH, 14)
+      ctx.fillStyle = '#FFFBF2'
+      ctx.fill()
+      ctx.strokeStyle = '#FDE68A'
+      ctx.lineWidth = 1.5
+      ctx.stroke()
+
+      // Row 1: left "🎁 宝箱 X/5", right "再过 Y 关领 ..."
+      ctx.font = this.fBody(13, 800)
+      ctx.fillStyle = '#5D4037'
+      ctx.textAlign = 'left'
+      ctx.fillText(`🎁 宝箱 ${chestProg}/5`, chCardX + 14, chCardY + 18)
+      ctx.font = this.fBody(12, 700)
+      ctx.fillStyle = '#B45309'
+      ctx.textAlign = 'right'
       ctx.fillText(
-        remainChest === 0 ? '🎁 5关宝箱已开启！' : `🎁 宝箱进度 ${chestProg}/5 · 再过 ${remainChest} 关领 ${nextChestReward.label}`,
-        W / 2,
-        cy + 250
+        remainChest === 0 ? '5关宝箱已开启！' : `再过 ${remainChest} 关领 ${nextChestReward.label}`,
+        chCardX + chCardW - 14,
+        chCardY + 18
       )
-      const mpX = cx + 32
-      const mpW = cw - 64
-      this.roundRect(mpX, cy + 264, mpW, 8, 4)
+      ctx.textAlign = 'center'
+
+      // Row 2: 10px rounded orange-gold progress bar
+      const mpX = chCardX + 14
+      const mpY = chCardY + 32
+      const mpW = chCardW - 28
+      this.roundRect(mpX, mpY, mpW, 10, 5)
       ctx.fillStyle = '#E2E8F0'
       ctx.fill()
-      this.roundRect(mpX, cy + 264, Math.max(8, (mpW * Math.min(5, chestProg)) / 5), 8, 4)
-      ctx.fillStyle = '#F59E0B'
+      const fillW = Math.max(10, (mpW * Math.min(5, chestProg)) / 5)
+      this.roundRect(mpX, mpY, fillW, 10, 5)
+      const gBar = ctx.createLinearGradient(mpX, mpY, mpX + fillW, mpY)
+      gBar.addColorStop(0, '#F59E0B')
+      gBar.addColorStop(1, '#FB923C')
+      ctx.fillStyle = gBar
       ctx.fill()
 
-      // 4. Daily first-win bonus banner (if applicable & ad available)
-      let btnY = cy + 284
+      // 6. Optional daily first-win bonus banner (only when ad available)
+      let btnY = cy + 418
       if (this.lastFirstWinToday && !this.claimedFirstWinAd && isRewardedAdAvailable()) {
         this.drawPillText(cx + 20, btnY, cw - 40, 36, '🌟 今日首胜 +60🪙 · 看视频再领 +60🪙', '#FEF3C7', '#B45309', 14)
         this.addHit('win_first_ad', cx + 20, btnY, cw - 40, 36, () => {
@@ -3253,14 +3247,14 @@ export class MaomaoCanvasApp {
             this.showToast(`今日首胜翻倍 +${DAILY_FIRST_WIN_COINS} 金币已到账！`, '', 3000)
           })
         })
-        btnY += 42
+        btnY += 48
       }
 
-      // 4b. Right-edge vertical "分享好友" tab (.victory-share-tab)
+      // 6b. Right-edge vertical "分享好友" tab (.victory-share-tab)
       const shW = 54
       const shH = 68
       const shX = cx + cw - shW
-      const shY = cy + 96
+      const shY = cy + 104
       ctx.save()
       ctx.beginPath()
       ctx.moveTo(shX + 16, shY)
@@ -3296,35 +3290,38 @@ export class MaomaoCanvasApp {
         }
       })
 
-      // 5. Row 1 (.victory-row-secondary): Left "🏠 回主页" + Right "下一关"
-      const halfW = (cw - 50) / 2
-      // Left: .victory-btn-home
-      this.roundRect(cx + 20, btnY + 4, halfW, 46, 23)
+      // 7. Primary/Secondary bottom buttons: Left "回主页" (36% width, light gray) + Right "下一关" (62% width, 3D green)
+      const rowW = cw - 40
+      const homeW = Math.round(rowW * 0.36)
+      const btnGap = Math.max(8, Math.round(rowW * 0.02))
+      const nextW = rowW - homeW - btnGap
+      // Left: .victory-btn-home (36%)
+      this.roundRect(cx + 20, btnY + 4, homeW, 48, 24)
       ctx.fillStyle = '#CBD5E1'
       ctx.fill()
-      this.roundRect(cx + 20, btnY, halfW, 46, 23)
-      ctx.fillStyle = '#F8FAFC'
+      this.roundRect(cx + 20, btnY, homeW, 48, 24)
+      ctx.fillStyle = '#F1F5F9'
       ctx.fill()
       ctx.strokeStyle = '#D8E2EC'
       ctx.lineWidth = 2
       ctx.stroke()
       ctx.fillStyle = '#5D4037'
-      ctx.font = this.fBody(16, 800)
+      ctx.font = this.fBody(15, 800)
       ctx.textAlign = 'center'
-      ctx.fillText('🏠 回主页', cx + 20 + halfW / 2, btnY + 23)
-      this.addHit('win_home', cx + 20, btnY, halfW, 50, () => {
+      ctx.fillText('回主页', cx + 20 + homeW / 2, btnY + 24)
+      this.addHit('win_home', cx + 20, btnY, homeW, 52, () => {
         this.scene = 'home'
         this.modal = ''
         healingAudio.playBgm('home')
       })
 
-      // Right: .victory-btn-next
-      const nextX = cx + 30 + halfW
-      this.roundRect(nextX, btnY + 4, halfW, 46, 23)
+      // Right: .victory-btn-next (62%)
+      const nextX = cx + 20 + homeW + btnGap
+      this.roundRect(nextX, btnY + 4, nextW, 48, 24)
       ctx.fillStyle = '#219444'
       ctx.fill()
-      this.roundRect(nextX, btnY, halfW, 46, 23)
-      const gNext = ctx.createLinearGradient(0, btnY, 0, btnY + 46)
+      this.roundRect(nextX, btnY, nextW, 48, 24)
+      const gNext = ctx.createLinearGradient(0, btnY, 0, btnY + 48)
       gNext.addColorStop(0, '#5AD87E')
       gNext.addColorStop(1, '#34BE5D')
       ctx.fillStyle = gNext
@@ -3333,10 +3330,10 @@ export class MaomaoCanvasApp {
       ctx.lineWidth = 2
       ctx.stroke()
       ctx.fillStyle = '#FFFFFF'
-      ctx.font = this.fBody(16, 800)
-      ctx.fillText(this.isDaily ? '再来一局' : '下一关', nextX + halfW / 2, btnY + 23)
-      this.addHit('win_next', nextX, btnY, halfW, 50, () => {
-        this.spawnFlyCoins(W / 2, btnY + 18, 6)
+      ctx.font = this.fBody(17, 900)
+      ctx.fillText(this.isDaily ? '再来一局' : '下一关', nextX + nextW / 2, btnY + 24)
+      this.addHit('win_next', nextX, btnY, nextW, 52, () => {
+        this.spawnFlyCoins(W / 2, btnY + 20, 6)
         if (this.isDaily) {
           this.startLevel(1, true, true)
         } else {
@@ -3344,9 +3341,9 @@ export class MaomaoCanvasApp {
         }
       })
 
-      // 6. Bottom full-width Hero Button: "🎬 10 倍奖励" (HIDDEN in WeChat review build when REWARDED_AD_UNIT_ID is empty)
+      // 8. Bottom full-width Hero Button: "🎬 10 倍奖励" (HIDDEN in WeChat review build when REWARDED_AD_UNIT_ID is empty)
       if (isRewardedAdAvailable()) {
-        const heroY = btnY + 58
+        const heroY = btnY + 62
         const heroW = cw - 40
         const heroH = 56
         const heroPulse = this.claimed10x ? 1 : 1 + 0.018 * ((Math.sin(this.now / 350) + 1) / 2)
@@ -3545,14 +3542,6 @@ export class MaomaoCanvasApp {
             this.player.data.vibrateOn = !this.player.data.vibrateOn
             setVibrationEnabled(this.player.data.vibrateOn)
             this.player.save()
-          }
-        },
-        {
-          label: '顶部萌宠舞台',
-          on: this.topStageOn,
-          toggle: () => {
-            this.topStageOn = !this.topStageOn
-            setTopPetStageEnabled(this.topStageOn)
           }
         }
       ]

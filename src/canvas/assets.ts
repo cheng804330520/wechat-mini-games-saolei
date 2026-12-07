@@ -10,7 +10,6 @@ export class AssetStore {
   private tilesCb = new Map<number, HTMLImageElement>()
   private uiImages = new Map<string, HTMLImageElement>()
   private loadingSheets = new Set<string>()
-  private loadingStagePoses = new Set<string>()
   private platform: PlatformAdapter | null = null
   public ready = false
 
@@ -49,20 +48,6 @@ export class AssetStore {
         })
         .catch(() => {})
     )
-    // Preload 4 full-body Orange Cat stage pose transparent PNG images (iOS WeChat compatible)
-    for (const pose of ['idle', 'think', 'cheer', 'oops']) {
-      const stagePath = `assets/stage/cat_stage_${pose}.png`
-      tasks.push(
-        platform
-          .createImage(stagePath)
-          .then((img) => {
-            this.uiImages.set(`cat_stage_${pose}`, img)
-          })
-          .catch((err) => {
-            console.error('[AssetStore] Failed to preload stage pose:', stagePath, err)
-          })
-      )
-    }
 
     // Preload 10 normal + 10 colorblind 3D jelly tile PNGs
     for (const tile of JELLY_TILES_10) {
@@ -135,29 +120,6 @@ export class AssetStore {
 
   getUiImage(key: string): HTMLImageElement | undefined {
     return this.uiImages.get(key)
-  }
-
-  /** Get Orange Cat full-body stage pose with on-demand retry if initial preload missed it (e.g. WeChat burst load) */
-  getStagePose(pose: 'idle' | 'think' | 'cheer' | 'oops'): HTMLImageElement | undefined {
-    const key = `cat_stage_${pose}`
-    const existing = this.uiImages.get(key)
-    if (existing) return existing
-    if (this.platform && !this.loadingStagePoses.has(pose)) {
-      this.loadingStagePoses.add(pose)
-      const stagePath = `assets/stage/cat_stage_${pose}.png`
-      this.platform
-        .createImage(stagePath)
-        .then((img) => {
-          this.uiImages.set(key, img)
-        })
-        .catch((err) => {
-          console.error('[AssetStore] Failed to lazy-load stage pose:', stagePath, err)
-        })
-        .finally(() => {
-          this.loadingStagePoses.delete(pose)
-        })
-    }
-    return undefined
   }
 
   getJellyTile(regionId: number, colorblind: boolean): HTMLImageElement | undefined {

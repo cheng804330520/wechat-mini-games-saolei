@@ -29,7 +29,7 @@ export interface FeatureUnlockDef {
 export const PROGRESSIVE_UNLOCK_TABLE: FeatureUnlockDef[] = [
   { key: 'logic_hint',      unlockLevel: 3,  icon: '💡', title: '解锁新工具：解题思路', desc: '卡壳时点底部「思路」，聚光灯手把手教你这一步怎么推，还能一键快速应用！' },
   { key: 'find_cat',        unlockLevel: 5,  icon: '🔍', title: '解锁新工具：萌宠查找', desc: '直接帮你翻出 1 只藏起来的萌宠，每过 5 关宝箱都会免费补充次数！' },
-  { key: 'pet_dex_stage',   unlockLevel: 7,  icon: '🎨', title: '解锁：萌宠图鉴与应援舞台', desc: '48 只可爱小宠物等你收集，带上它们到棋盘上方为你加油打气吧！' },
+  { key: 'pet_dex_stage',   unlockLevel: 7,  icon: '🎨', title: '解锁：萌宠图鉴', desc: '48 只可爱小宠物等你收集，随时切换不同萌宠陪你闯关！' },
   { key: 'auto_clear_x',    unlockLevel: 10, icon: '⚡', title: '解锁神技：自动清格！', desc: '找对一只猫，自动用波浪特效扫平同行同列同色块！已为你免费赠送 1 局体验~' },
   { key: 'colorblind_tex',  unlockLevel: 12, icon: '🌿', title: '解锁贴心工具：立体纹路', desc: '觉得颜色相近时点右下角「纹路」，每种颜色都会浮现专属浮雕图案！' },
   { key: 'mix_and_bg',      unlockLevel: 15, icon: '✨', title: '解锁：百变混搭 & 治愈底色', desc: '去图鉴底部开启「百变混搭」，一局能拆出多只不同萌宠，还能换马卡龙底色！' },
