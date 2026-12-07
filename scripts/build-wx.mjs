@@ -60,9 +60,8 @@ fs.writeFileSync(
   )
 )
 
-// Main package assets: audio + 4 initial 20f sheets + 24 thumbs (well under 4MB limit)
+// Main package assets: audio + 48 thumbs + tiles + ui + subset fonts (well under 4MB limit)
 fs.cpSync(path.join(ROOT, 'src', 'static', 'audio'), path.join(OUT, 'static', 'audio'), { recursive: true })
-fs.cpSync(path.join(ROOT, 'src', 'static', 'assets', 'main_pkg'), path.join(OUT, 'assets', 'main_pkg'), { recursive: true })
 fs.cpSync(path.join(ROOT, 'src', 'static', 'assets', 'thumbs'), path.join(OUT, 'assets', 'thumbs'), { recursive: true })
 fs.cpSync(path.join(ROOT, 'src', 'static', 'assets', 'tiles'), path.join(OUT, 'assets', 'tiles'), { recursive: true })
 fs.cpSync(path.join(ROOT, 'src', 'static', 'assets', 'ui'), path.join(OUT, 'assets', 'ui'), { recursive: true })
@@ -76,21 +75,18 @@ fs.copyFileSync(
   path.join(OUT, 'assets', 'fonts', 'maomao_fredoka_num.ttf')
 )
 
-// Subpackage 1: 20 unlockable Wave 1 20f sheets + empty game.js entry
+// Subpackage 1: first 24 pets native 3D 4-frame PNGs + empty game.js entry
 const subOut = path.join(OUT, 'subpackages', 'skins')
 fs.mkdirSync(subOut, { recursive: true })
-fs.cpSync(path.join(ROOT, 'src', 'static', 'subpackages', 'skins', 'sprites_20f'), path.join(subOut, 'sprites_20f'), {
-  recursive: true
-})
-fs.cpSync(path.join(ROOT, 'src', 'static', 'subpackages', 'skins', 'pets_3f'), path.join(subOut, 'pets_3f'), {
+fs.cpSync(path.join(ROOT, 'src', 'static', 'subpackages', 'skins', 'pets_4f'), path.join(subOut, 'pets_4f'), {
   recursive: true
 })
 fs.writeFileSync(path.join(subOut, 'game.js'), 'module.exports = {};\n')
 
-// Subpackage 2: 24 unlockable Wave 2 20f sheets + empty game.js entry
+// Subpackage 2: remaining 24 pets native 3D 4-frame PNGs + empty game.js entry
 const subOut2 = path.join(OUT, 'subpackages', 'skins2')
 fs.mkdirSync(subOut2, { recursive: true })
-fs.cpSync(path.join(ROOT, 'src', 'static', 'subpackages', 'skins2', 'sprites_20f'), path.join(subOut2, 'sprites_20f'), {
+fs.cpSync(path.join(ROOT, 'src', 'static', 'subpackages', 'skins2', 'pets_4f'), path.join(subOut2, 'pets_4f'), {
   recursive: true
 })
 fs.writeFileSync(path.join(subOut2, 'game.js'), 'module.exports = {};\n')

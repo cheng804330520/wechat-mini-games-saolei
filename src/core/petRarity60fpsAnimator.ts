@@ -21,9 +21,61 @@ export interface PetFrameSet {
   special?: CanvasImageSource | null;
 }
 
-/** 当前已配原生 3D 多帧的宠物（奶牛猫 cow_cat 已撤出，恢复原版尖耳造型） */
-export const PETS_WITH_3F_SET = new Set<string>(['cat', 'bear', 'shiba', 'lucky_cat', 'ragdoll']);
-export const PETS_WITH_4F_SPECIAL_SET = new Set<string>(['lucky_cat', 'ragdoll']);
+/** 全部 48 只宠物均已升级原生 3D 多表情帧（所在分包路径映射） */
+export const PET_4F_DIR_MAP: Record<string, string> = {
+  alpaca: 'subpackages/skins/pets_4f',
+  american_shorthair: 'subpackages/skins/pets_4f',
+  bear: 'subpackages/skins/pets_4f',
+  beluga: 'subpackages/skins/pets_4f',
+  border_collie: 'subpackages/skins/pets_4f',
+  british_blue: 'subpackages/skins/pets_4f',
+  bunny: 'subpackages/skins/pets_4f',
+  calico: 'subpackages/skins/pets_4f',
+  capybara: 'subpackages/skins/pets_4f',
+  cat: 'subpackages/skins/pets_4f',
+  chick: 'subpackages/skins/pets_4f',
+  corgi: 'subpackages/skins/pets_4f',
+  cow_cat: 'subpackages/skins/pets_4f',
+  deer: 'subpackages/skins/pets_4f',
+  dino: 'subpackages/skins/pets_4f',
+  dolphin: 'subpackages/skins/pets_4f',
+  duck: 'subpackages/skins/pets_4f',
+  fox: 'subpackages/skins/pets_4f',
+  french_bulldog: 'subpackages/skins/pets_4f',
+  frog: 'subpackages/skins/pets_4f',
+  golden: 'subpackages/skins/pets_4f',
+  hamster: 'subpackages/skins/pets_4f',
+  hedgehog: 'subpackages/skins/pets_4f',
+  husky: 'subpackages/skins/pets_4f',
+  koala: 'subpackages/skins2/pets_4f',
+  loong: 'subpackages/skins2/pets_4f',
+  lucky_cat: 'subpackages/skins2/pets_4f',
+  malamute: 'subpackages/skins2/pets_4f',
+  octopus: 'subpackages/skins2/pets_4f',
+  otter: 'subpackages/skins2/pets_4f',
+  owl: 'subpackages/skins2/pets_4f',
+  panda: 'subpackages/skins2/pets_4f',
+  penguin: 'subpackages/skins2/pets_4f',
+  pig: 'subpackages/skins2/pets_4f',
+  pomeranian: 'subpackages/skins2/pets_4f',
+  pufferfish: 'subpackages/skins2/pets_4f',
+  raccoon: 'subpackages/skins2/pets_4f',
+  ragdoll: 'subpackages/skins2/pets_4f',
+  red_panda: 'subpackages/skins2/pets_4f',
+  samoyed: 'subpackages/skins2/pets_4f',
+  scottish_fold: 'subpackages/skins2/pets_4f',
+  seal: 'subpackages/skins2/pets_4f',
+  sheep: 'subpackages/skins2/pets_4f',
+  shiba: 'subpackages/skins2/pets_4f',
+  siamese: 'subpackages/skins2/pets_4f',
+  turtle: 'subpackages/skins2/pets_4f',
+  unicorn: 'subpackages/skins2/pets_4f',
+  whale: 'subpackages/skins2/pets_4f',
+};
+export const PETS_WITH_3F_SET = new Set<string>(Object.keys(PET_4F_DIR_MAP));
+export const PETS_WITH_4F_SPECIAL_SET = new Set<string>(
+  Object.keys(PET_4F_DIR_MAP).filter((k) => k !== 'cat' && k !== 'bear' && k !== 'shiba')
+);
 
 interface Spark {
   x: number; y: number; vx: number; vy: number; emoji: string; size: number; life: number;

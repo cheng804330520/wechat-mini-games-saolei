@@ -1,6 +1,6 @@
 import { JELLY_TILES_10 } from '@/core/jellyTilesAndBounce'
-import { PETS_WITH_3F_SET, PETS_WITH_4F_SPECIAL_SET, type PetFrameSet } from '@/core/petRarity60fpsAnimator'
-import { SKINS_48, SKINS_BY_ID } from '@/data/skinsCatalog48'
+import { PET_4F_DIR_MAP, PETS_WITH_4F_SPECIAL_SET, type PetFrameSet } from '@/core/petRarity60fpsAnimator'
+import { SKINS_48 } from '@/data/skinsCatalog48'
 import { ensureSkinsSubpackageLoaded } from '@/data/Sprite20Player'
 import type { PlatformAdapter } from './platform'
 
@@ -72,7 +72,7 @@ export class AssetStore {
       )
     }
 
-    // Preload all 48 lightweight PNG thumbs (instant shop open + subpackage fallback)
+    // Preload all 48 crisp _open.png thumbs (instant shop open + board rendering + subpackage fallback)
     for (const skin of SKINS_48) {
       tasks.push(
         platform
@@ -82,43 +82,15 @@ export class AssetStore {
           })
           .catch(() => {})
       )
-      // Preload 4 main-package 20-frame WebP sheets immediately
-      if (skin.inMainPackage) {
-        tasks.push(
-          platform
-            .createImage(skin.sheet20Path)
-            .then((img) => {
-              this.sheets20.set(skin.id, img)
-            })
-            .catch(() => {})
-        )
-      }
     }
 
     await Promise.all(tasks)
     this.ready = true
   }
 
-  /** Ensure subpackage is loaded (WeChat) and load a 20-frame WebP sheet on demand */
-  async ensureSheet20(petId: string): Promise<HTMLImageElement | undefined> {
-    const existing = this.sheets20.get(petId)
-    if (existing) return existing
-    if (!this.platform || this.loadingSheets.has(petId)) return undefined
-    const skin = SKINS_BY_ID[petId] || SKINS_BY_ID.cat
-    this.loadingSheets.add(petId)
-    try {
-      if (!skin.inMainPackage) {
-        const ok = await ensureSkinsSubpackageLoaded(skin.subpackage)
-        if (!ok) return undefined
-      }
-      const img = await this.platform.createImage(skin.sheet20Path)
-      this.sheets20.set(skin.id, img)
-      return img
-    } catch {
-      return undefined
-    } finally {
-      this.loadingSheets.delete(petId)
-    }
+  /** Legacy 20f sprite sheets removed in v1.1.2 (all 48 pets upgraded to 60FPS 3/4-frame PNGs) */
+  async ensureSheet20(_petId: string): Promise<HTMLImageElement | undefined> {
+    return undefined
   }
 
   getUiImage(key: string): HTMLImageElement | undefined {
@@ -134,28 +106,25 @@ export class AssetStore {
     return this.thumbs.get(petId) || this.thumbs.get('cat')
   }
 
-  getSheet20(petId: string): HTMLImageElement | undefined {
-    const img = this.sheets20.get(petId)
-    if (!img) {
-      // Trigger lazy load in background; caller automatically falls back to thumb until loaded
-      this.ensureSheet20(petId)
-    }
-    return img
+  getSheet20(_petId: string): HTMLImageElement | undefined {
+    return undefined
   }
 
-  /** Lazy-load native 3D 3/4-frame PNGs (open/blink/smile[/special]) from skins subpackage */
+  /** Lazy-load native 3D 3/4-frame PNGs (open/blink/smile[/special]) from skins or skins2 subpackage */
   private async ensurePet3Frames(petId: string): Promise<void> {
-    if (!this.platform || this.frames3f.has(petId) || this.loading3f.has(petId)) return
+    const dir = PET_4F_DIR_MAP[petId]
+    if (!dir || !this.platform || this.frames3f.has(petId) || this.loading3f.has(petId)) return
     this.loading3f.add(petId)
     try {
-      const ok = await ensureSkinsSubpackageLoaded('skins')
+      const subpkg: 'skins' | 'skins2' = dir.includes('skins2') ? 'skins2' : 'skins'
+      const ok = await ensureSkinsSubpackageLoaded(subpkg)
       if (!ok) return
       const hasSpecial = PETS_WITH_4F_SPECIAL_SET.has(petId)
       const [open, blink, smile, special] = await Promise.all([
-        this.platform.createImage(`subpackages/skins/pets_3f/${petId}_open.png`).catch(() => null),
-        this.platform.createImage(`subpackages/skins/pets_3f/${petId}_blink.png`).catch(() => null),
-        this.platform.createImage(`subpackages/skins/pets_3f/${petId}_smile.png`).catch(() => null),
-        hasSpecial ? this.platform.createImage(`subpackages/skins/pets_3f/${petId}_special.png`).catch(() => null) : Promise.resolve(null)
+        this.platform.createImage(`${dir}/${petId}_open.png`).catch(() => null),
+        this.platform.createImage(`${dir}/${petId}_blink.png`).catch(() => null),
+        this.platform.createImage(`${dir}/${petId}_smile.png`).catch(() => null),
+        hasSpecial ? this.platform.createImage(`${dir}/${petId}_special.png`).catch(() => null) : Promise.resolve(null)
       ])
       if (open) {
         this.frames3f.set(petId, { open, blink, smile, special })
@@ -165,10 +134,10 @@ export class AssetStore {
     }
   }
 
-  /** Return 3/4-frame set for upgraded pets (or high-res thumb fallback for others) */
+  /** Return 3/4-frame set for all 48 pets (instant thumb fallback until subpackage frames load) */
   getPet3Frames(petId: string): PetFrameSet {
     const id = petId || 'cat'
-    if (PETS_WITH_3F_SET.has(id)) {
+    if (PET_4F_DIR_MAP[id]) {
       const cached = this.frames3f.get(id)
       if (cached) return cached
       this.ensurePet3Frames(id)
