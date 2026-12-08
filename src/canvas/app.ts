@@ -88,6 +88,15 @@ import {
   HOME_THEMES
 } from '@/core/homeThemeSystem'
 import {
+  checkTriggeredMilestone,
+  drawCategoryCollectionBar,
+  drawNewPetArrivalModal,
+  drawVictoryMilestoneBar,
+  getNextPetMilestone,
+  sortPetsByRarity
+} from '@/core/petMilestoneAndCollection'
+import { drawPolishedTutorialSwipePath } from '@/core/tutorialPathRenderer'
+import {
   checkNewUnlockForLevel,
   isFeatureUnlocked,
   type FeatureUnlockDef
@@ -279,6 +288,14 @@ export class MaomaoCanvasApp {
   private victoryQuote = ''
   private victoryOpenTs = 0
   private previewThemeIndex: number | null = null
+  private pendingArrival: {
+    petId: string
+    petName: string
+    rarity: 'R' | 'SR' | 'SSR' | 'SP'
+    quote: string
+    refundedCoins: number
+    suggestMixMode: boolean
+  } | null = null
   private homePetAnim = new PetRarity60FpsAnimator()
   private victoryPetAnim = new PetRarity60FpsAnimator()
   private waveFlashCells = new Map<string, number>()
@@ -859,6 +876,30 @@ export class MaomaoCanvasApp {
               branchAnalytics.reportFeatureComplete('daily_challenge')
             } else {
               branchAnalytics.reportLevelWin(wonLevelId)
+              const claimedMs = this.player.data.claimedMilestones || []
+              const hitMs = checkTriggeredMilestone(wonLevelId, claimedMs)
+              if (hitMs) {
+                if (!this.player.data.claimedMilestones) this.player.data.claimedMilestones = []
+                this.player.data.claimedMilestones.push(hitMs.level)
+                const alreadyOwned = this.player.data.ownedPets.includes(hitMs.petId)
+                let refundedCoins = 0
+                if (alreadyOwned) {
+                  refundedCoins = hitMs.fallbackCoins
+                  this.player.addCoins(refundedCoins)
+                } else {
+                  this.player.data.ownedPets.push(hitMs.petId)
+                  this.player.save()
+                }
+                const sk = SKINS_BY_ID[hitMs.petId]
+                this.pendingArrival = {
+                  petId: hitMs.petId,
+                  petName: sk?.name || hitMs.petId,
+                  rarity: hitMs.rarity,
+                  quote: pickVictoryPetQuote(hitMs.petId),
+                  refundedCoins,
+                  suggestMixMode: hitMs.level === 3 && this.player.data.ownedPets.length >= 2 && !this.player.data.mixPets
+                }
+              }
             }
             const settle = this.player.onWin(wonLevelId, wonIsDaily, wonElapsedSec)
             this.lastChestDisplay = settle.chestDisplay
@@ -1604,7 +1645,7 @@ export class MaomaoCanvasApp {
       setGameClubOverlayVisible(false)
     }
 
-    const bundleTop = Math.max(180, top + 156)
+    const bundleTop = Math.min(Math.max(228, top + 204), Math.max(180, Math.floor((H - 360) * 0.52)))
     const logoImg = this.assets.getUiImage('logo_maomao')
     let logoBottomY = bundleTop + 82
     if (logoImg && logoImg.naturalWidth > 0) {
@@ -1737,7 +1778,7 @@ export class MaomaoCanvasApp {
         this.modal = 'pause'
       })
 
-      const title = this.isDaily ? '每日 7×7' : `第 ${this.level.id} 关`
+      const title = this.isDaily ? `每日 ${this.level.size}×${this.level.size}` : `第 ${this.level.id} 关`
       const lvW = Math.min(92, Math.max(72, W - 204 - 92))
       this.drawPillText(92, top, lvW, 34, title, 'rgba(255,255,255,0.96)', '#4E342E', 15)
 
@@ -1772,19 +1813,21 @@ export class MaomaoCanvasApp {
 
     const subY = top + 42
 
-    // Compute tight board tray + full-level polished rule banner (all main levels + daily challenge)
+    // Vertically center [ruleBar + board + autoXBar] cleanly between Row 2 status bar and bottom 3-tool dock
     const maxLv = Math.max(this.player.data.currentLevel, this.player.data.clearedCount + 1)
-    const showAutoX = this.level.id !== 0 && this.onboardingStep === 'DONE' && isFeatureUnlocked('auto_clear_x', maxLv)
+    const showAutoX =
+      !this.isDaily && this.level.id !== 0 && this.onboardingStep === 'DONE' && isFeatureUnlocked('auto_clear_x', maxLv)
     const showRuleBanner = this.level.id !== 0 && this.onboardingStep === 'DONE'
-    const dockReserve = showAutoX ? 140 : 104
+    const dockTop = H - 104
     const cardH = showRuleBanner ? 44 : 0
-    const topStart = subY + 34
-    const maxBoard = Math.min(W - 24, H - topStart - (showRuleBanner ? cardH + 12 : 0) - dockReserve)
+    const autoXBlockH = showAutoX ? 48 : 0
+    const topStart = subY + 40
+    const availH = Math.max(200, dockTop - topStart)
+    const maxBoard = Math.min(W - 24, availH - (showRuleBanner ? cardH + 12 : 0) - autoXBlockH - 8)
     const trayPad = 11
     const trayX = (W - maxBoard) / 2
-    const availH = H - topStart - dockReserve
-    const groupH = (showRuleBanner ? cardH + 12 : 0) + maxBoard
-    const ruleY = topStart + Math.max(0, Math.floor((availH - groupH) * 0.25))
+    const groupH = (showRuleBanner ? cardH + 12 : 0) + maxBoard + autoXBlockH
+    const ruleY = topStart + Math.max(0, Math.floor((availH - groupH) / 2))
     const trayY = ruleY + (showRuleBanner ? cardH + 12 : 0)
 
     // In-game "⚡ 自动清格" golden thumb-zone shimmer banner bar (directly below board, Lv 10+)
@@ -1793,7 +1836,7 @@ export class MaomaoCanvasApp {
       const barW = Math.min(Math.round(W * 0.82), 312)
       const barH = 38
       const barX = Math.round((W - barW) / 2)
-      const barY = Math.min(trayY + maxBoard + 8, H - 134)
+      const barY = Math.min(trayY + maxBoard + 10, dockTop - barH - 6)
       ctx.save()
       this.roundRect(barX, barY, barW, barH, 19)
       if (axSt.isActive) {
@@ -2221,20 +2264,26 @@ export class MaomaoCanvasApp {
       })
     }
 
-    // Middle: 🔍 查找 (magnifying glass icon + 2/2 cap + unlimited ad / 50-coin fallback)
+    // Middle: 🔍 查找 (disabled in hardcore Daily Challenge; 2/2 cap + unlimited ad / 50-coin fallback)
     const canFindCat = isFreeStep6 || this.guidedTrialTool === 'find_cat' || isFeatureUnlocked('find_cat', maxLv)
     if (canFindCat) {
-      const findLbl = this.devUnlimitedProps
-        ? '查找(∞)'
-        : isFreeStep6
-          ? '免费查找'
-          : propInv.findCats > 0
-            ? `查找 ${propInv.findCats}/${MAX_PROP_SLOT_CAP}`
-            : adOk
-              ? '查找(广告)'
-              : `查找(${FIND_CAT_COIN_COST}币)`
-      drawToolPropCard('tool_hint', dockX + tbW + dockGap, 'magnifier', findLbl, 'hint', () => {
+      const findLbl = this.isDaily
+        ? '挑战禁用'
+        : this.devUnlimitedProps
+          ? '查找(∞)'
+          : isFreeStep6
+            ? '免费查找'
+            : propInv.findCats > 0
+              ? `查找 ${propInv.findCats}/${MAX_PROP_SLOT_CAP}`
+              : adOk
+                ? '查找(广告)'
+                : `查找(${FIND_CAT_COIN_COST}币)`
+      drawToolPropCard('tool_hint', dockX + tbW + dockGap, 'magnifier', findLbl, this.isDaily ? 'default' : 'hint', () => {
         if (!this.engine) return
+        if (this.isDaily) {
+          this.showToast('每日挑战禁用查找，试试用「思路」推导吧~')
+          return
+        }
         if (this.devUnlimitedProps) {
           this.triggerDirectHint()
           return
@@ -2640,26 +2689,12 @@ export class MaomaoCanvasApp {
         }
         ctx.restore()
       } else if (cfg.handAnim.type === 'swipe_path' && this.step7Targets.length >= 2) {
-        // Draw glowing light-blue dashed U-path connecting all 5 target cells
+        // v1.4.0 Polished rounded tutorial swipe path (works clearly on all jelly tile colors)
         const pathPts = this.step7Targets.map((p) => ({
           x: bx + (p.c + 0.5) * (cellSize + gap),
           y: by + (p.r + 0.5) * (cellSize + gap)
         }))
-        ctx.save()
-        ctx.beginPath()
-        pathPts.forEach((p, i) => {
-          if (i === 0) ctx.moveTo(p.x, p.y)
-          else ctx.lineTo(p.x, p.y)
-        })
-        ctx.strokeStyle = 'rgba(79, 195, 247, 0.92)'
-        ctx.lineWidth = 5
-        ctx.lineCap = 'round'
-        ctx.lineJoin = 'round'
-        ctx.setLineDash([8, 6])
-        ctx.shadowColor = 'rgba(41, 182, 246, 0.85)'
-        ctx.shadowBlur = 10
-        ctx.stroke()
-        ctx.restore()
+        drawPolishedTutorialSwipePath(ctx, pathPts, this.now)
 
         // Smooth 2.6s continuous U-path glove traversal across all segments
         const t = (this.now % 2600) / 2600
@@ -2698,6 +2733,40 @@ export class MaomaoCanvasApp {
 
   private renderModal(W: number, H: number) {
     const ctx = this.p.ctx
+
+    // v1.4.0 New Pet Arrival Modal (milestone reward / new pet unboxing)
+    if (this.pendingArrival) {
+      const arr = this.pendingArrival
+      const hb = drawNewPetArrivalModal(ctx, {
+        canvasW: W,
+        canvasH: H,
+        petName: arr.petName,
+        rarity: arr.rarity,
+        quote: arr.quote,
+        petAvatar: this.assets.getThumb(arr.petId) || null,
+        refundedCoins: arr.refundedCoins,
+        suggestMixMode: arr.suggestMixMode,
+        nowMs: this.now
+      })
+      this.addHit('arrival_equip', hb.equipNow.x, hb.equipNow.y, hb.equipNow.w, hb.equipNow.h, () => {
+        this.player.data.equippedPet = arr.petId
+        this.player.save()
+        this.pendingArrival = null
+        this.showToast(`已换上「${arr.petName}」出战！`)
+      })
+      if (hb.enableMix) {
+        this.addHit('arrival_mix', hb.enableMix.x, hb.enableMix.y, hb.enableMix.w, hb.enableMix.h, () => {
+          this.player.data.mixPets = true
+          this.player.save()
+          this.pendingArrival = null
+          this.showToast('已开启「百变混搭」，每局随机出战已拥有萌宠！')
+        })
+      }
+      this.addHit('arrival_close', hb.close.x, hb.close.y, hb.close.w, hb.close.h, () => {
+        this.pendingArrival = null
+      })
+      return
+    }
 
     // v1.3.1 Polished Settings & Pause Modal (self-contained backdrop + card)
     const activeModal: string = this.modal
@@ -2945,27 +3014,27 @@ export class MaomaoCanvasApp {
       }
       ctx.restore()
 
-      // 3. Series Full-Collection Reward Banner
+      // 3. Series Full-Collection Progress Bar (v1.4.0 standard renderer, +500 coins)
       let nextY = tabY + 36
       if (this.activeSkinTab !== 'all') {
         const sp = getSeriesProgress(this.activeSkinTab, this.player.data.ownedPets, this.player.data.claimedSeriesRewards)
-        this.roundRect(cx + 16, nextY, cw - 32, 34, 10)
-        ctx.fillStyle = '#FEF9E7'
-        ctx.fill()
-        ctx.fillStyle = '#92400E'
-        ctx.font = '700 11px sans-serif'
-        ctx.textAlign = 'left'
-        ctx.fillText(`${sp.meta.name} ${sp.ownedCount}/${sp.totalCount} · 集齐奖 +200币 +3提示`, cx + 24, nextY + 17)
-        const btnTxt = sp.isClaimed ? '已领取' : sp.canClaim ? '领取奖励' : '未集齐'
-        const btnBg = sp.canClaim ? '#F59E0B' : '#E2E8F0'
-        const btnCol = sp.canClaim ? '#FFFFFF' : '#64748B'
-        this.drawPillText(cx + cw - 86, nextY + 5, 64, 24, btnTxt, btnBg, btnCol)
-        if (sp.canClaim) {
-          this.addHit('claim_series', cx + cw - 86, nextY + 5, 64, 24, () => {
+        const claimHit = drawCategoryCollectionBar(
+          ctx,
+          cx + 16,
+          nextY,
+          cw - 32,
+          sp.meta.name,
+          sp.ownedCount,
+          sp.totalCount,
+          500,
+          sp.isClaimed
+        )
+        if (claimHit && sp.canClaim) {
+          this.addHit('claim_series', claimHit.x, claimHit.y, claimHit.w, claimHit.h, () => {
             const res = this.player.claimSeriesReward(sp.meta.id)
             if (res.ok) {
               this.spawnFlyCoins(W / 2, nextY + 20, 12)
-              this.showToast(res.overflowToast || `「${sp.meta.name}」全收集奖励 +200金币 +3提示 已到账！`, '', 3600)
+              this.showToast(res.overflowToast || `「${sp.meta.name}」全收集奖励 +500金币 已到账！`, '', 3600)
             }
           })
         }
@@ -3031,7 +3100,7 @@ export class MaomaoCanvasApp {
       nextY += 84
 
       // 5. Filtered Pet Grid (3x3 = 9 per page for 'all' -> 6 pages; 3x2 = 6 per page for single series)
-      const list = this.activeSkinTab === 'all' ? SKINS_48 : SKINS_48.filter((s) => s.series === this.activeSkinTab)
+      const list = this.activeSkinTab === 'all' ? sortPetsByRarity(SKINS_48) : SKINS_48.filter((s) => s.series === this.activeSkinTab)
       const pageSize = this.activeSkinTab === 'all' ? 9 : 6
       const totalPages = Math.max(1, Math.ceil(list.length / pageSize))
       this.skinPage = Math.min(this.skinPage, totalPages - 1)
@@ -3386,8 +3455,8 @@ export class MaomaoCanvasApp {
       ctx.fillText('每日挑战 · 全服同题', W / 2, cy + 44)
       ctx.font = '600 13px sans-serif'
       ctx.fillStyle = '#475569'
-      ctx.fillText('每日精选 7×7 逻辑挑战，全服玩家同题竞速', W / 2, cy + 102)
-      ctx.fillText('免费参与不扣体力 · 自动记录今日最佳用时', W / 2, cy + 132)
+      ctx.fillText('7×7～8×8 随机硬核棋盘 · 禁用查找与自动清格', W / 2, cy + 102)
+      ctx.fillText('仅保留「思路」救急 · 免费参与不扣体力', W / 2, cy + 132)
       this.drawPillText(cx + 24, cy + 196, cw - 48, 48, '立即开始挑战', '#A855F7', '#FFFFFF')
       this.addHit('daily_go', cx + 24, cy + 196, cw - 48, 48, () => this.startLevel(1, true))
     } else if (this.modal === 'win') {
@@ -3443,7 +3512,7 @@ export class MaomaoCanvasApp {
       )
       if (this.victoryQuote) {
         const qPop = Math.min(1, Math.max(0, (this.now - this.victoryOpenTs) / 360))
-        drawVictoryPetSpeechBubble(ctx, W / 2, petCy - 72, this.victoryQuote, qPop)
+        drawVictoryPetSpeechBubble(ctx, W / 2, petCy - 58, this.victoryQuote, qPop)
       }
 
       // 3. Title (24px bold, 16px clear gap below pet) + standalone light-green stamina refund pill (8px below)
@@ -3460,52 +3529,69 @@ export class MaomaoCanvasApp {
       this.drawPillText(cx + 24, cy + 306, cw - 48, 30, `   连胜 ${curStreak}  ｜  最高 ${bestStreak}`, '#FEF3C7', '#B45309', 13.5)
       drawUiIcon(ctx, 'streak', W / 2 - 64, cy + 321, 18)
 
-      // 5. Standalone treasure chest card (warm-white card, padding 12px 14px, 14px above & below)
-      const chestProg = this.player.data.chestProgress
-      const remainChest = Math.max(0, 5 - chestProg)
-      const nextChestLv = Math.ceil(((this.level?.id || 1) + remainChest) / 5) * 5
-      const nextChestReward = getChestRewardForLevel(nextChestLv)
+      // 5. Next Pet Milestone Bar (Lv < 100) OR Standalone Treasure Chest Card (after all 4 milestones claimed)
       const chCardX = cx + 20
       const chCardY = cy + 350
       const chCardW = cw - 40
       const chCardH = 54
-      this.roundRect(chCardX, chCardY, chCardW, chCardH, 14)
-      ctx.fillStyle = '#FFFBF2'
-      ctx.fill()
-      ctx.strokeStyle = '#FDE68A'
-      ctx.lineWidth = 1.5
-      ctx.stroke()
-
-      // Row 1: left 3D chest icon + "宝箱 X/5", right "再过 Y 关领 ..."
-      drawUiIcon(ctx, 'chest', chCardX + 22, chCardY + 18, 18)
-      ctx.font = this.fBody(13, 800)
-      ctx.fillStyle = '#5D4037'
-      ctx.textAlign = 'left'
-      ctx.fillText(`宝箱 ${chestProg}/5`, chCardX + 34, chCardY + 18)
-      ctx.font = this.fBody(12, 700)
-      ctx.fillStyle = '#B45309'
-      ctx.textAlign = 'right'
-      ctx.fillText(
-        remainChest === 0 ? '5关宝箱已开启！' : `再过 ${remainChest} 关领 ${nextChestReward.label}`,
-        chCardX + chCardW - 14,
-        chCardY + 18
+      const nextMilestone = getNextPetMilestone(
+        this.player.data.clearedCount,
+        this.player.data.claimedMilestones || []
       )
-      ctx.textAlign = 'center'
+      if (nextMilestone) {
+        drawVictoryMilestoneBar(
+          ctx,
+          chCardX,
+          chCardY,
+          chCardW,
+          chCardH,
+          this.player.data.clearedCount,
+          nextMilestone,
+          this.assets.getThumb(nextMilestone.petId) || null
+        )
+      } else {
+        const chestProg = this.player.data.chestProgress
+        const remainChest = Math.max(0, 5 - chestProg)
+        const nextChestLv = Math.ceil(((this.level?.id || 1) + remainChest) / 5) * 5
+        const nextChestReward = getChestRewardForLevel(nextChestLv)
+        this.roundRect(chCardX, chCardY, chCardW, chCardH, 14)
+        ctx.fillStyle = '#FFFBF2'
+        ctx.fill()
+        ctx.strokeStyle = '#FDE68A'
+        ctx.lineWidth = 1.5
+        ctx.stroke()
 
-      // Row 2: 10px rounded orange-gold progress bar
-      const mpX = chCardX + 14
-      const mpY = chCardY + 32
-      const mpW = chCardW - 28
-      this.roundRect(mpX, mpY, mpW, 10, 5)
-      ctx.fillStyle = '#E2E8F0'
-      ctx.fill()
-      const fillW = Math.max(10, (mpW * Math.min(5, chestProg)) / 5)
-      this.roundRect(mpX, mpY, fillW, 10, 5)
-      const gBar = ctx.createLinearGradient(mpX, mpY, mpX + fillW, mpY)
-      gBar.addColorStop(0, '#F59E0B')
-      gBar.addColorStop(1, '#FB923C')
-      ctx.fillStyle = gBar
-      ctx.fill()
+        // Row 1: left 3D chest icon + "宝箱 X/5", right "再过 Y 关领 ..."
+        drawUiIcon(ctx, 'chest', chCardX + 22, chCardY + 18, 18)
+        ctx.font = this.fBody(13, 800)
+        ctx.fillStyle = '#5D4037'
+        ctx.textAlign = 'left'
+        ctx.fillText(`宝箱 ${chestProg}/5`, chCardX + 34, chCardY + 18)
+        ctx.font = this.fBody(12, 700)
+        ctx.fillStyle = '#B45309'
+        ctx.textAlign = 'right'
+        ctx.fillText(
+          remainChest === 0 ? '5关宝箱已开启！' : `再过 ${remainChest} 关领 ${nextChestReward.label}`,
+          chCardX + chCardW - 14,
+          chCardY + 18
+        )
+        ctx.textAlign = 'center'
+
+        // Row 2: 10px rounded orange-gold progress bar
+        const mpX = chCardX + 14
+        const mpY = chCardY + 32
+        const mpW = chCardW - 28
+        this.roundRect(mpX, mpY, mpW, 10, 5)
+        ctx.fillStyle = '#E2E8F0'
+        ctx.fill()
+        const fillW = Math.max(10, (mpW * Math.min(5, chestProg)) / 5)
+        this.roundRect(mpX, mpY, fillW, 10, 5)
+        const gBar = ctx.createLinearGradient(mpX, mpY, mpX + fillW, mpY)
+        gBar.addColorStop(0, '#F59E0B')
+        gBar.addColorStop(1, '#FB923C')
+        ctx.fillStyle = gBar
+        ctx.fill()
+      }
 
       // 6. Optional daily first-win bonus banner (only when ad available)
       let btnY = cy + 418

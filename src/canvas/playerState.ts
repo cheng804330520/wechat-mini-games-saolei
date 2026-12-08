@@ -59,6 +59,7 @@ export interface PlayerData extends EconomyProfile {
   equippedPet: string
   ownedPets: string[]
   claimedSeriesRewards: string[]
+  claimedMilestones?: number[]
   mixPets: boolean
   bgTheme: string
   colorblind: boolean
@@ -89,6 +90,7 @@ const DEFAULT_DATA: PlayerData = {
   equippedPet: 'cat',
   ownedPets: ['cat'],
   claimedSeriesRewards: [],
+  claimedMilestones: [],
   mixPets: false,
   bgTheme: 'mint',
   colorblind: false,
@@ -118,6 +120,7 @@ export class PlayerState {
     merged.equippedPet = LEGACY_PET_MAP[merged.equippedPet] || merged.equippedPet
     merged.ownedPets = [...new Set((merged.ownedPets || ['cat']).map((id) => LEGACY_PET_MAP[id] || id))]
     if (!Array.isArray(merged.claimedSeriesRewards)) merged.claimedSeriesRewards = []
+    if (!Array.isArray(merged.claimedMilestones)) merged.claimedMilestones = []
     if (!Array.isArray(merged.completedTutorialLevels)) merged.completedTutorialLevels = []
     if (!merged.retention) merged.retention = createDefaultRetentionState()
     if (merged.clearedCount === 0 && merged.ownedPets.length <= 1 && merged.coins < 50) {

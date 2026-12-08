@@ -1,11 +1,11 @@
 /**
- * 猫猫藏哪啦 v1.2.2 — 全矢量粒子 60FPS 原生表情渲染器（彻底清零 Emoji 缺字/方块 Bug）
+ * 猫猫藏哪啦 v1.4.0 — 零重影单帧切帧 + 全矢量粒子 60FPS 萌宠表情渲染器
  *
- * 修复与升级：
- * 1. 彻底删除所有 ctx.fillText(emoji) 粒子绘制（根治 Windows 微信开发者工具 / 部分安卓机上 ✨、🪙、💫、👑 渲染成空白或 □ 方块的问题）；
- * 2. 全部互动粒子改为 100% 原生 Canvas 2D 矢量绘制（立体爱心、四角星芒、五角金星、反光金币、小金冠），
- *    iOS / 安卓 / Windows / H5 四端显示 100% 一致、零缺字、零锯齿；
- * 3. 保留 v1.1.3 全部已验证特性：无 SP 水平翻转、SP 高弹跳 + 金色扩圈冲击波 + 星星眼第 4 帧、通关 2.4s 动态循环。
+ * v1.4.0 核心修复（解决实机视频中招财金猫/独角兽/小金龙表情切换时的“双嘴/双眼神融化重影”不自然问题）：
+ * 1. 彻底移除 frames.open 底层常驻 + 上层半透明叠加（globalAlpha 0.2~0.8）的跨帧叠影写法；
+ * 2. 改为大厂 3D 精灵动画标准的「单帧干净切帧 + 切换瞬间微 Q 弹缓冲」：任何时刻只画 1 张 100% 不透明表情帧，零重影、零鬼影；
+ * 3. 优化 SP/SSR 戳戳情绪曲线：戳一下先弹跳切 special（星星眼/Wink 1.05s）-> 自然过渡到 smile（开心回味 0.45s）-> 回到 open，
+ *    眨眼压缩至极速自然的 115ms 单帧闭眼，灵动不僵硬。
  */
 
 export type PetRarity = 'R' | 'SR' | 'SSR' | 'SP';
@@ -16,11 +16,9 @@ export interface PetFrameSet {
   open: CanvasImageSource | null;
   blink?: CanvasImageSource | null;
   smile?: CanvasImageSource | null;
-  /** SSR(单眼Wink吐舌) / SP(闪耀金色星星眼) 专属第 4 表情帧 */
   special?: CanvasImageSource | null;
 }
 
-/** 全部 48 只宠物均已升级原生 3D 多表情帧（所在分包路径映射） */
 export const PET_4F_DIR_MAP: Record<string, string> = {
   alpaca: 'subpackages/skins/pets_4f',
   american_shorthair: 'subpackages/skins/pets_4f',
@@ -88,7 +86,6 @@ interface VectorSpark {
   life: number;
 }
 
-/** 100% 纯 Canvas 矢量粒子绘制（零系统 Emoji 依赖，全端零缺字） */
 export function drawVectorSpark(
   ctx: CanvasRenderingContext2D,
   kind: VectorSparkKind,
@@ -114,13 +111,11 @@ export function drawVectorSpark(
     ctx.closePath();
     ctx.fillStyle = fill;
     ctx.fill();
-    // 软萌高光点
     ctx.fillStyle = hi;
     ctx.beginPath();
     ctx.ellipse(-r * 0.36, -r * 0.28, r * 0.22, r * 0.13, -0.5, 0, Math.PI * 2);
     ctx.fill();
   } else if (kind === 'sparkle') {
-    // 四角柔光星芒（替代经常缺字的 ✨）
     ctx.beginPath();
     const inner = r * 0.28;
     for (let i = 0; i < 8; i++) {
@@ -138,7 +133,6 @@ export function drawVectorSpark(
     ctx.lineWidth = 1;
     ctx.stroke();
   } else if (kind === 'star') {
-    // 圆润五角金星（替代 🌟 / 💫）
     ctx.beginPath();
     for (let i = 0; i < 10; i++) {
       const ang = -Math.PI / 2 + (i * Math.PI) / 5;
@@ -155,7 +149,6 @@ export function drawVectorSpark(
     ctx.lineWidth = 1.1;
     ctx.stroke();
   } else if (kind === 'coin') {
-    // 立体小金币（替代经常变方块的 🪙）
     ctx.beginPath();
     ctx.arc(0, 0, r * 0.86, 0, Math.PI * 2);
     ctx.fillStyle = '#f59e0b';
@@ -167,7 +160,6 @@ export function drawVectorSpark(
     ctx.fillStyle = '#d97706';
     ctx.fillRect(-r * 0.14, -r * 0.34, r * 0.28, r * 0.68);
   } else if (kind === 'crown') {
-    // 迷你小金冠（替代 👑）
     ctx.beginPath();
     ctx.moveTo(-r * 0.78, r * 0.45);
     ctx.lineTo(-r * 0.85, -r * 0.35);
@@ -187,35 +179,39 @@ export function drawVectorSpark(
   ctx.restore();
 }
 
+type ActiveExpr = 'open' | 'blink' | 'smile' | 'special';
+
 export class PetRarity60FpsAnimator {
   private pokeT = 0;
   private spBurstT = 0;
+  private microPopT = 0;
+  private lastExpr: ActiveExpr = 'open';
+
   private smileUntil = 0;
-  private smileBlend = 0;
   private specialUntil = 0;
-  private specialBlend = 0;
-  private nextBlinkTs = Date.now() + 1200;
+  private nextBlinkTs = Date.now() + 1400;
   private blinkStartTs = -999;
   private doubleBlink = false;
-  private nextSpecialTs = Date.now() + 4500;
+  private nextSpecialTs = Date.now() + 5800;
   private sparks: VectorSpark[] = [];
 
-  /** 首页点击大萌宠「戳戳撸宠」按稀有度触发不同规格矢量粒子回馈（零 Emoji、无水平翻转） */
   public triggerPoke(cx: number, cy: number, rarity: PetRarity): void {
     this.pokeT = 1.0;
     const now = Date.now();
     if (rarity === 'SP') {
       this.spBurstT = 1.0;
-      this.specialUntil = now + 1700;
+      this.specialUntil = now + 1050;
+      this.smileUntil = now + 1500; // 星星眼后顺滑回味 450ms 笑眯眼
       this.emitSparks(cx, cy, ['coin', 'sparkle', 'crown', 'star', 'heart'], 10);
     } else if (rarity === 'SSR') {
-      this.specialUntil = now + 1500;
+      this.specialUntil = now + 950;
+      this.smileUntil = now + 1380;
       this.emitSparks(cx, cy, ['sparkle', 'star', 'pink_heart', 'heart'], 7);
     } else if (rarity === 'SR') {
-      this.smileUntil = now + 1350;
+      this.smileUntil = now + 1200;
       this.emitSparks(cx, cy, ['pink_heart', 'heart', 'sparkle'], 6);
     } else {
-      this.smileUntil = now + 1250;
+      this.smileUntil = now + 1100;
       this.emitSparks(cx, cy, ['heart', 'sparkle'], 5);
     }
   }
@@ -238,22 +234,16 @@ export class PetRarity60FpsAnimator {
     }
   }
 
-  private getBlinkAlpha(nowMs: number): number {
+  private isBlinkingNow(nowMs: number): boolean {
     if (nowMs >= this.nextBlinkTs) {
       this.blinkStartTs = nowMs;
-      this.doubleBlink = Math.random() < 0.38;
-      this.nextBlinkTs = nowMs + 2400 + Math.random() * 2200;
+      this.doubleBlink = Math.random() < 0.32;
+      this.nextBlinkTs = nowMs + 2600 + Math.random() * 2400;
     }
     const dt = nowMs - this.blinkStartTs;
-    const single = (t: number) => {
-      if (t < 0 || t > 150) return 0;
-      if (t < 45) return t / 45;
-      if (t < 100) return 1;
-      return (150 - t) / 50;
-    };
-    let a = single(dt);
-    if (this.doubleBlink) a = Math.max(a, single(dt - 230));
-    return a;
+    const inFirst = dt >= 0 && dt <= 115;
+    const inSecond = this.doubleBlink && dt >= 210 && dt <= 320;
+    return inFirst || inSecond;
   }
 
   public renderPortrait(
@@ -268,20 +258,22 @@ export class PetRarity60FpsAnimator {
   ): void {
     if (!frames.open) return;
 
-    if (this.pokeT > 0) this.pokeT = Math.max(0, this.pokeT - 0.025);
+    if (this.pokeT > 0) this.pokeT = Math.max(0, this.pokeT - 0.028);
     if (this.spBurstT > 0) this.spBurstT = Math.max(0, this.spBurstT - 0.028);
-    const spring =
-      this.pokeT > 0 ? Math.exp(-3.5 * (1 - this.pokeT)) * Math.sin((1 - this.pokeT) * Math.PI * 3.5) : 0;
+    if (this.microPopT > 0) this.microPopT = Math.max(0, this.microPopT - 0.09);
 
-    // 1. 稀有度背景光环与常驻流光粒子
+    const spring =
+      this.pokeT > 0 ? Math.exp(-3.6 * (1 - this.pokeT)) * Math.sin((1 - this.pokeT) * Math.PI * 3.5) : 0;
+
+    // 1. 稀有度背景光环与轨道粒子
     if (rarity === 'SP' || rarity === 'SSR' || rarity === 'SR') {
       ctx.save();
       const pulse = 0.85 + 0.15 * Math.sin(nowMs * 0.004);
       const rad = size * (rarity === 'SP' ? 0.72 : rarity === 'SSR' ? 0.65 : 0.56) * pulse;
       const grad = ctx.createRadialGradient(cx, cy, size * 0.12, cx, cy, rad);
       if (rarity === 'SP') {
-        grad.addColorStop(0, 'rgba(253, 224, 71, 0.44)');
-        grad.addColorStop(0.55, 'rgba(251, 146, 60, 0.22)');
+        grad.addColorStop(0, 'rgba(253, 224, 71, 0.42)');
+        grad.addColorStop(0.55, 'rgba(251, 146, 60, 0.20)');
         grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
       } else if (rarity === 'SSR') {
         grad.addColorStop(0, 'rgba(192, 132, 252, 0.34)');
@@ -322,41 +314,63 @@ export class PetRarity60FpsAnimator {
       ctx.restore();
     }
 
-    // 2. 表情权重（通关 2.4s 动态循环 + 首页 SSR/SP 定时 Wink/星星眼）
-    let wantSmile = Date.now() < this.smileUntil ? 1 : 0;
-    let wantSpecial = Date.now() < this.specialUntil ? 1 : 0;
+    // 2. 决定当前唯一的活跃表情帧（彻底禁止多帧半透明叠加重影！）
+    const realNow = Date.now();
+    let activeExpr: ActiveExpr = 'open';
 
     if (mode === 'victory') {
-      const cycle = (nowMs % 2400) / 2400;
-      if (cycle > 0.58 && cycle < 0.94) {
+      const cycle = (nowMs % 2600) / 2600;
+      if (cycle > 0.58 && cycle < 0.92) {
         if (frames.special && (rarity === 'SP' || rarity === 'SSR')) {
-          wantSpecial = 1;
-        } else {
-          wantSmile = 1;
+          activeExpr = 'special';
+        } else if (frames.smile) {
+          activeExpr = 'smile';
         }
       }
-    } else if (frames.special && (rarity === 'SP' || rarity === 'SSR')) {
-      if (nowMs >= this.nextSpecialTs) {
-        this.specialUntil = Date.now() + 1250;
-        this.nextSpecialTs = nowMs + 5200 + Math.random() * 2400;
+    } else {
+      if (frames.special && (rarity === 'SP' || rarity === 'SSR') && nowMs >= this.nextSpecialTs) {
+        this.specialUntil = realNow + 1000;
+        this.nextSpecialTs = nowMs + 6400 + Math.random() * 2800;
+      }
+
+      if (realNow < this.specialUntil && frames.special) {
+        activeExpr = 'special';
+      } else if (realNow < this.smileUntil && frames.smile) {
+        activeExpr = 'smile';
+      } else if (frames.blink && this.isBlinkingNow(nowMs)) {
+        activeExpr = 'blink';
       }
     }
 
-    this.smileBlend += (wantSmile - this.smileBlend) * 0.22;
-    this.specialBlend += (wantSpecial - this.specialBlend) * 0.22;
-    const blinkAlpha = this.smileBlend > 0.15 || this.specialBlend > 0.15 ? 0 : this.getBlinkAlpha(nowMs);
+    // 切换表情瞬间给一次 3% 的极轻 Q 弹缓冲，让切帧像动画片一样自然灵动
+    if (activeExpr !== this.lastExpr) {
+      if (activeExpr !== 'blink' && this.lastExpr !== 'blink') {
+        this.microPopT = 1.0;
+      }
+      this.lastExpr = activeExpr;
+    }
 
-    // 3. 60FPS 物理呼吸 + Q 弹跃起（绝无水平翻转）
+    const activeImg =
+      activeExpr === 'special'
+        ? frames.special || frames.open
+        : activeExpr === 'smile'
+          ? frames.smile || frames.open
+          : activeExpr === 'blink'
+            ? frames.blink || frames.open
+            : frames.open;
+
+    // 3. 60FPS 物理呼吸 + 微 Q 弹（单帧 100% 不透明绘制，零重影！）
     const breath = Math.sin(nowMs * 0.0028);
-    const tiltAmp = rarity === 'R' ? 0.05 : rarity === 'SR' ? 0.085 : 0.105;
+    const tiltAmp = rarity === 'R' ? 0.045 : rarity === 'SR' ? 0.075 : 0.095;
     const tilt = Math.sin(nowMs * 0.0019) * tiltAmp;
     const victoryHop = mode === 'victory' ? -Math.abs(Math.sin(nowMs * 0.0055)) * 7 : 0;
-    const spBoost = rarity === 'SP' ? 1.25 : 1.0;
+    const spBoost = rarity === 'SP' ? 1.2 : 1.0;
+    const popPulse = Math.sin(this.microPopT * Math.PI) * 0.032;
 
-    const sx = 1 + breath * 0.028 + spring * 0.16 * spBoost;
-    const sy = 1 - breath * 0.030 - spring * 0.14 * spBoost;
-    const rot = tilt + spring * 0.12;
-    const offsetY = -breath * 2.5 - Math.abs(spring) * (rarity === 'SP' ? 19 : 14) + victoryHop;
+    const sx = 1 + breath * 0.025 + spring * 0.14 * spBoost + popPulse;
+    const sy = 1 - breath * 0.028 - spring * 0.12 * spBoost - popPulse * 0.7;
+    const rot = tilt + spring * 0.11;
+    const offsetY = -breath * 2.4 - Math.abs(spring) * (rarity === 'SP' ? 18 : 13) + victoryHop;
 
     ctx.save();
     ctx.translate(cx, cy + size * 0.42 + offsetY);
@@ -365,23 +379,10 @@ export class PetRarity60FpsAnimator {
 
     const dx = -size / 2;
     const dy = -size * 0.92;
-    ctx.drawImage(frames.open, dx, dy, size, size);
-
-    if (blinkAlpha > 0.01 && frames.blink) {
-      ctx.globalAlpha = blinkAlpha;
-      ctx.drawImage(frames.blink, dx, dy, size, size);
-    }
-    if (this.smileBlend > 0.01 && frames.smile) {
-      ctx.globalAlpha = this.smileBlend;
-      ctx.drawImage(frames.smile, dx, dy, size, size);
-    }
-    if (this.specialBlend > 0.01 && frames.special) {
-      ctx.globalAlpha = this.specialBlend;
-      ctx.drawImage(frames.special, dx, dy, size, size);
-    }
+    ctx.drawImage(activeImg, dx, dy, size, size);
     ctx.restore();
 
-    // 4. 纯矢量漂浮互动粒子（100% 告别 Emoji 方块/缺字）
+    // 4. 纯矢量漂浮互动粒子
     for (let i = this.sparks.length - 1; i >= 0; i--) {
       const p = this.sparks[i];
       p.x += p.vx;

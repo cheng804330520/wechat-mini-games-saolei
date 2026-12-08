@@ -51,7 +51,7 @@ export function getTodayKey(): string {
 // Deterministic 7x7 level from YYYYMMDD seed
 export function getDailyLevel(): LevelData {
   const key = Number(getTodayKey())
-  const sevenLevels = allLevels.filter((lv) => lv.size === 7)
-  const idx = key % sevenLevels.length
-  return sevenLevels[idx] || allLevels[0]
+  const hardLevels = allLevels.filter((lv) => lv.size === 7 || lv.size === 8)
+  const idx = key % hardLevels.length
+  return hardLevels[idx] || allLevels[0]
 }
