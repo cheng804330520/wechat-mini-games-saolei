@@ -924,16 +924,26 @@ export class MaomaoCanvasApp {
           },
           onShowGreatBanner: () => {
             healingAudio.playSfx('win', true)
+            healingAudio.playOrganicSfx('board_expand')
             this.winGlowStart = this.now
             this.toastText = ''
             this.toastUntil = 0
-            floatingText.triggerVictoryBanner('太棒啦!')
-            victoryBoardWave.start(() => {
-              if (this.modal !== 'win' && this.scene === 'game') {
-                hooks.onHideGreatBanner()
-                hooks.onOpenVictoryModal()
-              }
-            }, this.now)
+            const gridSize = this.level?.size || 6
+            victoryBoardWave.start(
+              () => {
+                if (this.modal !== 'win' && this.scene === 'game') {
+                  hooks.onHideGreatBanner()
+                  hooks.onOpenVictoryModal()
+                }
+              },
+              gridSize,
+              () => {
+                healingAudio.playOrganicSfx('board_collide')
+                floatingText.triggerVictoryBanner('太棒啦!')
+                this.vibrate('medium')
+              },
+              this.now
+            )
             this.cellSprites.forEach((s) => s.playLoop())
             this.spawnConfetti(this.p.width, this.p.height)
             if (this.level) {
@@ -961,7 +971,9 @@ export class MaomaoCanvasApp {
           isVictoryModalVisible: () => this.modal === 'win'
         }
         this.activeVictoryHooks = hooks
-        this.victoryGuard.triggerVictory(wonLevelId, hooks, 1350)
+        const gSz = this.level?.size || 6
+        const waveSafetyMs = gSz <= 5 ? 1450 : gSz <= 7 ? 1650 : 1820
+        this.victoryGuard.triggerVictory(wonLevelId, hooks, waveSafetyMs)
       }
     } else if (res.type === 'revealed_err') {
       this.vibrate('heavy')
@@ -1941,17 +1953,22 @@ export class MaomaoCanvasApp {
       })
     }
 
-    // Apply JuiceFx screen shake offset to board tray & cells
+    // Apply JuiceFx screen shake + v1.4.3 victory board frame transform (expand + collide shake)
+    victoryBoardWave.update(this.now)
+    const frameTf = victoryBoardWave.getBoardFrameTransform(this.now)
     const { ox: shakeOx, oy: shakeOy } = this.juiceFx.consumeScreenShakeOffset()
     ctx.save()
-    ctx.translate(shakeOx, shakeOy)
+    ctx.translate(shakeOx + frameTf.shakeX, shakeOy + frameTf.shakeY)
 
     // 3D Candy Gift-Box Board Tray (.ingame-board-tray)
-    this.roundRect(trayX, trayY + 8, maxBoard, maxBoard, 26)
+    const boardTrayX = trayX - frameTf.extraBoardSize / 2
+    const boardTrayY = trayY - frameTf.extraBoardSize / 2
+    const boardTraySize = maxBoard + frameTf.extraBoardSize
+    this.roundRect(boardTrayX, boardTrayY + 8, boardTraySize, boardTraySize, 26)
     ctx.fillStyle = '#C6E2D0'
     ctx.fill()
-    this.roundRect(trayX, trayY, maxBoard, maxBoard, 26)
-    const gTray = ctx.createLinearGradient(trayX, trayY, trayX, trayY + maxBoard)
+    this.roundRect(boardTrayX, boardTrayY, boardTraySize, boardTraySize, 26)
+    const gTray = ctx.createLinearGradient(boardTrayX, boardTrayY, boardTrayX, boardTrayY + boardTraySize)
     gTray.addColorStop(0, '#FFFFFF')
     gTray.addColorStop(1, '#F1F8F3')
     ctx.fillStyle = gTray
@@ -1967,7 +1984,6 @@ export class MaomaoCanvasApp {
     this.boardRect = { x: trayX + trayPad, y: trayY + trayPad, size: gridSize, cellSize, gap }
 
     const elapsedDeal = this.now - this.levelStartTs
-    victoryBoardWave.update(this.now)
     for (let r = 0; r < n; r++) {
       for (let c = 0; c < n; c++) {
         const delay = (r + c) * 30
@@ -2148,6 +2164,14 @@ export class MaomaoCanvasApp {
       }
     }
     ctx.restore() // end screen shake translate
+
+    // v1.4.3 Victory collision golden shockwave & star confetti overlay
+    victoryBoardWave.renderImpactOverlay(
+      ctx,
+      this.boardRect.x + this.boardRect.size / 2,
+      this.boardRect.y + this.boardRect.size / 2,
+      this.now
+    )
 
     // Render v1.0.4 Cinematic Juice FX overlay
     this.juiceFx.renderOverlay(ctx, this.boardRect.cellSize > 0 ? this.boardRect.cellSize * 1.8 : 110)

@@ -1,10 +1,6 @@
 /**
- * 猫猫藏哪啦 v1.2.0 — 原声质感拟音/马林巴音效播放器（微信小游戏 + H5 双端兼容）
- *
- * 特点：
- * 1. 所有 8 个 MP3（总计仅 30.7 KB）放在已有分包 subpackages/skins/audio/，主包零增长、无需修改 game.json；
- * 2. 微信端使用 wx.createInnerAudioContext() 3 路轮询池，快速连点绝不截断、兼容 iOS 静音键策略；
- * 3. 分包尚未加载完成或加载异常时自动返回 false，调用方可无缝回退到原有 WebAudio 合成音效，绝不报错。
+ * 猫猫藏哪啦 v1.4.3 — 原声质感拟音/马林巴音效播放器（新增通关拉开 + 碰撞爽点双音效）
+ * 10 个 MP3 全部放在 subpackages/skins/audio/，主包零增长、无需改 game.json。
  */
 
 export type OrganicSfxKey =
@@ -15,7 +11,9 @@ export type OrganicSfxKey =
   | 'victory'
   | 'poke_pet'
   | 'coin'
-  | 'btn';
+  | 'btn'
+  | 'board_expand'
+  | 'board_collide';
 
 const SFX_FILES: Record<OrganicSfxKey, string> = {
   tap_mark: 'subpackages/skins/audio/sfx_tap_mark.mp3',
@@ -26,6 +24,8 @@ const SFX_FILES: Record<OrganicSfxKey, string> = {
   poke_pet: 'subpackages/skins/audio/sfx_poke_pet.mp3',
   coin: 'subpackages/skins/audio/sfx_coin.mp3',
   btn: 'subpackages/skins/audio/sfx_btn.mp3',
+  board_expand: 'subpackages/skins/audio/sfx_board_expand.mp3',
+  board_collide: 'subpackages/skins/audio/sfx_board_collide.mp3',
 };
 
 const SFX_VOLUMES: Record<OrganicSfxKey, number> = {
@@ -37,6 +37,8 @@ const SFX_VOLUMES: Record<OrganicSfxKey, number> = {
   poke_pet: 0.80,
   coin: 0.82,
   btn: 0.55,
+  board_expand: 0.75,
+  board_collide: 0.92,
 };
 
 interface PoolEntry {
@@ -47,9 +49,10 @@ interface PoolEntry {
 export class OrganicSfxPlayer {
   private pools = new Map<OrganicSfxKey, PoolEntry>();
   private ready = false;
-  private isWx = typeof (globalThis as any).wx !== 'undefined' && typeof (globalThis as any).wx.createInnerAudioContext === 'function';
+  private isWx =
+    typeof (globalThis as any).wx !== 'undefined' &&
+    typeof (globalThis as any).wx.createInnerAudioContext === 'function';
 
-  /** 在 skins 分包加载完成后调用一次即可（H5 端可直接调用） */
   public markReady(): void {
     this.ready = true;
   }
@@ -83,10 +86,6 @@ export class OrganicSfxPlayer {
     return entry;
   }
 
-  /**
-   * 播放原声拟音音效。
-   * @returns true 表示已成功触发播放；false 表示尚未就绪（调用方可降级走原有 WebAudio）
-   */
   public play(key: OrganicSfxKey, enabled: boolean): boolean {
     if (!enabled) return true;
     if (!this.ready && this.isWx) return false;
