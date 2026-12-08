@@ -112,6 +112,10 @@ export class CinematicJuiceFxEngine {
     if (this.trail.length > 28) this.trail.shift();
   }
 
+  public clearSwipeTrail(): void {
+    this.trail = [];
+  }
+
   public emitMarkX(x: number, y: number): void {
     const kind = this.mode === 'candy' ? 'jelly' : this.mode === 'lightning' ? 'spark' : 'star4';
     const cols =
@@ -244,13 +248,14 @@ export class CinematicJuiceFxEngine {
     return { ox: 0, oy: 0, isHitStop: false };
   }
 
-  public renderOverlay(ctx: CanvasRenderingContext2D): void {
+  public renderOverlay(ctx: CanvasRenderingContext2D, maxSwipeSegDist = 9999): void {
     // 1. 划动流光拖尾
     if (this.trail.length > 1) {
       for (let i = 1; i < this.trail.length; i++) {
         const p0 = this.trail[i - 1], p1 = this.trail[i];
         p1.life -= 0.038;
         if (p1.life <= 0) continue;
+        if (Math.hypot(p1.x - p0.x, p1.y - p0.y) > maxSwipeSegDist) continue;
         ctx.save();
         ctx.lineCap = 'round';
         const grad = ctx.createLinearGradient(p0.x, p0.y, p1.x, p1.y);

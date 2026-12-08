@@ -76,7 +76,8 @@ import { drawUiIcon, preloadUiIcons } from '@/core/uiIconRegistry'
 import { drawPolishedRuleBar } from '@/core/ruleBarRenderer'
 import { drawComboBadge, floatingText } from '@/core/floatingTextSystem'
 import { drawHomeCtaButton } from '@/core/homeCtaButtonRenderer'
-import { drawVictoryPetSpeechBubble, pickVictoryPetQuote } from '@/core/petVictoryQuotes'
+import { drawVictoryPetSpeechBubble, pickNextVictoryQuote, pickVictoryPetQuote } from '@/core/petVictoryQuotes'
+import { victoryBoardWave } from '@/core/victoryBoardWaveAnimator'
 import { drawPolishedHomeTopHud, drawSettingsButton, preloadSettingsIcon } from '@/core/topHudRenderer'
 import { drawPolishedInGameStatusBar } from '@/core/inGameStatusBarRenderer'
 import { drawPolishedSettingsModal } from '@/core/settingsModalRenderer'
@@ -287,6 +288,7 @@ export class MaomaoCanvasApp {
   private devUnlimitedProps = false
   private victoryQuote = ''
   private victoryOpenTs = 0
+  private autoNextAfterArrival = false
   private previewThemeIndex: number | null = null
   private pendingArrival: {
     petId: string
@@ -462,6 +464,7 @@ export class MaomaoCanvasApp {
       auto_x: 'auto_clear',
       auto_clear: 'auto_clear',
       '10x': 'victory_10x',
+      win_10x: 'victory_10x',
       first_win_double: 'victory_10x',
       victory_10x: 'victory_10x',
       logic_hint: 'hint',
@@ -580,6 +583,7 @@ export class MaomaoCanvasApp {
           return
         }
       }
+      this.juiceFx.clearSwipeTrail()
       this.isDragging = true
       this.dragMoved = false
       this.dragStartCell = cell
@@ -652,6 +656,7 @@ export class MaomaoCanvasApp {
     }
     if (!this.isDragging) return
     this.isDragging = false
+    this.juiceFx.clearSwipeTrail()
     if (this.dragMoved) {
       if (this.onboardingStep === 'STEP7_SWIPE_CROSS_DEMO' && this.engine) {
         const crossed = this.step7Targets.filter((t) => this.engine!.board[t.r][t.c] === 1).length
@@ -923,6 +928,12 @@ export class MaomaoCanvasApp {
             this.toastText = ''
             this.toastUntil = 0
             floatingText.triggerVictoryBanner('太棒啦!')
+            victoryBoardWave.start(() => {
+              if (this.modal !== 'win' && this.scene === 'game') {
+                hooks.onHideGreatBanner()
+                hooks.onOpenVictoryModal()
+              }
+            }, this.now)
             this.cellSprites.forEach((s) => s.playLoop())
             this.spawnConfetti(this.p.width, this.p.height)
             if (this.level) {
@@ -950,7 +961,7 @@ export class MaomaoCanvasApp {
           isVictoryModalVisible: () => this.modal === 'win'
         }
         this.activeVictoryHooks = hooks
-        this.victoryGuard.triggerVictory(wonLevelId, hooks, 750)
+        this.victoryGuard.triggerVictory(wonLevelId, hooks, 1350)
       }
     } else if (res.type === 'revealed_err') {
       this.vibrate('heavy')
@@ -971,6 +982,8 @@ export class MaomaoCanvasApp {
 
   private async startLevel(lvId: number, daily = false, forceReset = false, freeRestart = false) {
     this.victoryGuard.reset()
+    victoryBoardWave.reset()
+    this.autoNextAfterArrival = false
     this.activeVictoryHooks = null
     this.juiceFx.reset()
     this.cellRevealedAt.clear()
@@ -1954,6 +1967,7 @@ export class MaomaoCanvasApp {
     this.boardRect = { x: trayX + trayPad, y: trayY + trayPad, size: gridSize, cellSize, gap }
 
     const elapsedDeal = this.now - this.levelStartTs
+    victoryBoardWave.update(this.now)
     for (let r = 0; r < n; r++) {
       for (let c = 0; c < n; c++) {
         const delay = (r + c) * 30
@@ -1969,8 +1983,10 @@ export class MaomaoCanvasApp {
           cx += Math.sin(this.now / 25) * 4
         }
 
+        const waveTf = victoryBoardWave.getTileTransform(r, c, n, n, this.now)
         ctx.save()
-        ctx.translate(cx + cellSize / 2, cy + cellSize / 2)
+        ctx.translate(cx + cellSize / 2 + waveTf.offsetX, cy + cellSize / 2 + waveTf.offsetY)
+        if (waveTf.rot) ctx.rotate(waveTf.rot)
         // Apply 3D Jelly Q-bounce (tap 190ms / reveal 340ms)
         let bsx = 1
         let bsy = 1
@@ -1981,7 +1997,7 @@ export class MaomaoCanvasApp {
           bsy = ev.sy
           if (ev.done) this.cellBounce.delete(key)
         }
-        ctx.scale(scale * bsx, scale * bsy)
+        ctx.scale(scale * bsx * waveTf.scale, scale * bsy * waveTf.scale)
         ctx.globalAlpha = prog
 
         // 3D Thick Jelly Tile PNG (normal / colorblind embossed pattern)
@@ -2122,13 +2138,19 @@ export class MaomaoCanvasApp {
           }
         }
 
+        if (waveTf.glowAlpha > 0.02) {
+          this.roundRect(-cellSize / 2, -cellSize / 2, cellSize, cellSize, 10)
+          ctx.fillStyle = `rgba(255, 255, 255, ${(waveTf.glowAlpha * 0.55).toFixed(3)})`
+          ctx.fill()
+        }
+
         ctx.restore()
       }
     }
     ctx.restore() // end screen shake translate
 
     // Render v1.0.4 Cinematic Juice FX overlay
-    this.juiceFx.renderOverlay(ctx)
+    this.juiceFx.renderOverlay(ctx, this.boardRect.cellSize > 0 ? this.boardRect.cellSize * 1.8 : 110)
 
     // Top-right Combo Badge (v1.2.1 floatingTextSystem standard renderer)
     if (this.comboBadgeCount >= 2 && this.now < this.comboBadgeUntil) {
@@ -2169,7 +2191,8 @@ export class MaomaoCanvasApp {
       iconKey: string,
       badgeText: string,
       variant: 'default' | 'hint' | 'active',
-      onTap: () => void
+      onTap: () => void,
+      showAdBadge = false
     ) => {
       const lipCol = variant === 'hint' ? '#E6B450' : variant === 'active' ? '#42B472' : '#C0D8EE'
       const borderCol = variant === 'hint' ? '#FFD57E' : variant === 'active' ? '#6CD498' : '#D6E7F6'
@@ -2201,6 +2224,27 @@ export class MaomaoCanvasApp {
         if (img) {
           ctx.drawImage(img, x + (tbW - 42) / 2, propY + 5, 42, 42)
         }
+      }
+      // Minimalist top-right video play circle badge when count === 0 and rewarded ad is available
+      if (showAdBadge) {
+        const bx = x + tbW - 14
+        const by = propY + 14
+        ctx.save()
+        ctx.beginPath()
+        ctx.arc(bx, by, 8, 0, Math.PI * 2)
+        ctx.fillStyle = '#FF8A2B'
+        ctx.fill()
+        ctx.strokeStyle = '#FFFFFF'
+        ctx.lineWidth = 1.6
+        ctx.stroke()
+        ctx.fillStyle = '#FFFFFF'
+        ctx.beginPath()
+        ctx.moveTo(bx - 2.2, by - 3.4)
+        ctx.lineTo(bx - 2.2, by + 3.4)
+        ctx.lineTo(bx + 3.6, by)
+        ctx.closePath()
+        ctx.fill()
+        ctx.restore()
       }
       // Colored capsule badge
       const bw = Math.min(tbW - 14, 88)
@@ -2234,14 +2278,21 @@ export class MaomaoCanvasApp {
     // Left: 💡 思路 (2/2 cap + unlimited ad / 30-coin fallback)
     const canLogicHint = this.guidedTrialTool === 'logic_hint' || isFeatureUnlocked('logic_hint', maxLv)
     if (canLogicHint) {
+      const logicShowAdBadge = !this.devUnlimitedProps && propInv.logicHints <= 0 && adOk
       const logicLbl = this.devUnlimitedProps
         ? '思路(∞)'
         : propInv.logicHints > 0
-          ? `思路 ${propInv.logicHints}/${MAX_PROP_SLOT_CAP}`
+          ? `思路 ${propInv.logicHints}`
           : adOk
-            ? '思路(广告)'
+            ? '思路'
             : `思路(${LOGIC_HINT_COIN_COST}币)`
-      drawToolPropCard('tool_logic_hint', dockX, 'icon_tool_hint', logicLbl, 'default', () => {
+      drawToolPropCard(
+        'tool_logic_hint',
+        dockX,
+        'icon_tool_hint',
+        logicLbl,
+        'default',
+        () => {
         if (!this.engine || !this.level) return
         if (this.devUnlimitedProps) {
           runLogicHintNow()
@@ -2261,12 +2312,13 @@ export class MaomaoCanvasApp {
         }
         this.player.addCoins(-LOGIC_HINT_COIN_COST)
         runLogicHintNow()
-      })
+      }, logicShowAdBadge)
     }
 
     // Middle: 🔍 查找 (disabled in hardcore Daily Challenge; 2/2 cap + unlimited ad / 50-coin fallback)
     const canFindCat = isFreeStep6 || this.guidedTrialTool === 'find_cat' || isFeatureUnlocked('find_cat', maxLv)
     if (canFindCat) {
+      const findShowAdBadge = !this.isDaily && !this.devUnlimitedProps && !isFreeStep6 && propInv.findCats <= 0 && adOk
       const findLbl = this.isDaily
         ? '挑战禁用'
         : this.devUnlimitedProps
@@ -2274,11 +2326,17 @@ export class MaomaoCanvasApp {
           : isFreeStep6
             ? '免费查找'
             : propInv.findCats > 0
-              ? `查找 ${propInv.findCats}/${MAX_PROP_SLOT_CAP}`
+              ? `查找 ${propInv.findCats}`
               : adOk
-                ? '查找(广告)'
+                ? '查找'
                 : `查找(${FIND_CAT_COIN_COST}币)`
-      drawToolPropCard('tool_hint', dockX + tbW + dockGap, 'magnifier', findLbl, this.isDaily ? 'default' : 'hint', () => {
+      drawToolPropCard(
+        'tool_hint',
+        dockX + tbW + dockGap,
+        'magnifier',
+        findLbl,
+        this.isDaily ? 'default' : 'hint',
+        () => {
         if (!this.engine) return
         if (this.isDaily) {
           this.showToast('每日挑战禁用查找，试试用「思路」推导吧~')
@@ -2310,7 +2368,7 @@ export class MaomaoCanvasApp {
         }
         this.player.addCoins(-FIND_CAT_COIN_COST)
         this.triggerDirectHint()
-      })
+      }, findShowAdBadge)
     }
 
     // Right: 🌿 纹路 (progressive unlock Lv 12+)
@@ -2748,11 +2806,22 @@ export class MaomaoCanvasApp {
         suggestMixMode: arr.suggestMixMode,
         nowMs: this.now
       })
+      const afterArrivalDismiss = () => {
+        if (this.autoNextAfterArrival) {
+          this.autoNextAfterArrival = false
+          if (this.isDaily) {
+            this.startLevel(1, true, true)
+          } else {
+            this.startLevel(this.player.data.currentLevel, false)
+          }
+        }
+      }
       this.addHit('arrival_equip', hb.equipNow.x, hb.equipNow.y, hb.equipNow.w, hb.equipNow.h, () => {
         this.player.data.equippedPet = arr.petId
         this.player.save()
         this.pendingArrival = null
         this.showToast(`已换上「${arr.petName}」出战！`)
+        afterArrivalDismiss()
       })
       if (hb.enableMix) {
         this.addHit('arrival_mix', hb.enableMix.x, hb.enableMix.y, hb.enableMix.w, hb.enableMix.h, () => {
@@ -2760,10 +2829,12 @@ export class MaomaoCanvasApp {
           this.player.save()
           this.pendingArrival = null
           this.showToast('已开启「百变混搭」，每局随机出战已拥有萌宠！')
+          afterArrivalDismiss()
         })
       }
       this.addHit('arrival_close', hb.close.x, hb.close.y, hb.close.w, hb.close.h, () => {
         this.pendingArrival = null
+        afterArrivalDismiss()
       })
       return
     }
@@ -3460,8 +3531,8 @@ export class MaomaoCanvasApp {
       this.drawPillText(cx + 24, cy + 196, cw - 48, 48, '立即开始挑战', '#A855F7', '#FFFFFF')
       this.addHit('daily_go', cx + 24, cy + 196, cw - 48, 48, () => this.startLevel(1, true))
     } else if (this.modal === 'win') {
-      // 1. Slow rotating soft golden sunbeams behind enlarged 148x148 hero pet
-      const petCy = cy + 150
+      // 1. Slow rotating soft golden sunbeams behind enlarged 148x148 hero pet (shifted down +20px for speech bubble clearance)
+      const petCy = cy + 170
       ctx.save()
       ctx.translate(W / 2, petCy)
       ctx.rotate(this.now / 2600)
@@ -3510,9 +3581,17 @@ export class MaomaoCanvasApp {
         this.now,
         'victory'
       )
+      this.addHit('win_pet_poke', W / 2 - 74, petCy - 74, 148, 148, () => {
+        this.victoryPetAnim.triggerPoke(W / 2, petCy, winPetRarity)
+        if (!healingAudio.playOrganicSfx('poke_pet')) {
+          healingAudio.playSfx('click')
+        }
+        this.victoryQuote = pickNextVictoryQuote(winPetId, this.victoryQuote)
+        this.victoryOpenTs = this.now
+      })
       if (this.victoryQuote) {
         const qPop = Math.min(1, Math.max(0, (this.now - this.victoryOpenTs) / 360))
-        drawVictoryPetSpeechBubble(ctx, W / 2, petCy - 58, this.victoryQuote, qPop)
+        drawVictoryPetSpeechBubble(ctx, W / 2, petCy - 60, this.victoryQuote, qPop, ribY + 36 + 8)
       }
 
       // 3. Title (24px bold, 16px clear gap below pet) + standalone light-green stamina refund pill (8px below)
@@ -3684,6 +3763,7 @@ export class MaomaoCanvasApp {
       ctx.textAlign = 'center'
       ctx.fillText('回主页', cx + 20 + homeW / 2, btnY + 24)
       this.addHit('win_home', cx + 20, btnY, homeW, 52, () => {
+        victoryBoardWave.reset()
         wechatAd.tryShowInterstitialOnTransition(this.level?.id || this.player.data.currentLevel)
         this.scene = 'home'
         this.modal = ''
@@ -3750,11 +3830,25 @@ export class MaomaoCanvasApp {
         ctx.restore()
         this.addHit('win_10x', cx + 20, heroY, heroW, heroH + 6, () => {
           if (this.claimed10x) return
-          this.runRewardedAd('win_10x', () => {
+          // Do NOT close victory modal before ad finishes; onCancel/onFail keeps modal open
+          this.runRewardedAd('victory_10x', () => {
             this.claimed10x = true
-            this.player.addCoins(45)
-            this.spawnFlyCoins(W / 2, heroY + 18, 8)
-            this.showToast('10倍奖励已到账（本关共得 50 金币）！', '', 3000)
+            this.player.addCoins(50)
+            this.spawnFlyCoins(W / 2, heroY + 18, 10)
+            this.showToast('10 倍奖励 +50 金币已到账！', '', 2800)
+            setTimeout(() => {
+              if (this.pendingArrival) {
+                this.autoNextAfterArrival = true
+                return
+              }
+              if (this.modal === 'win' && this.scene === 'game') {
+                if (this.isDaily) {
+                  this.startLevel(1, true, true)
+                } else {
+                  this.startLevel(this.player.data.currentLevel, false)
+                }
+              }
+            }, 350)
           })
         })
       }
