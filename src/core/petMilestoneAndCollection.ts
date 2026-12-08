@@ -1,14 +1,11 @@
 /**
- * 猫猫藏哪啦 v1.4.0 — 萌宠全收集习惯引擎（里程碑送宠 + 稀有度排序 + 新宠报到弹窗 + 主题集邮条）
+ * 猫猫藏哪啦 v1.4.1 — 萌宠全收集习惯引擎（升级“冲刺终点感”胜利弹窗里程碑进度条）
  *
- * 敲定配置：
- * - 固定高人气里程碑送宠（如已拥有自动折算等额金币返还）：
- *   - 第 3 关  -> R   奶牛猫（cow_cat）
- *   - 第 12 关 -> SR  哈士奇（husky）
- *   - 第 35 关 -> SSR 卡皮巴拉（capybara）
- *   - 第 100 关 -> SP  国宝滚滚·熊猫（panda）
- * - 图鉴「全部」标签按稀有度规范排序：R -> SR -> SSR -> SP（同稀有度内按价格升序），告别乱序。
- * - 9 大主题集邮进度条：集齐任一分类额外领 500 金币，直接拉动全收集与 10 倍视频广告转化。
+ * v1.4.1 优化：
+ * - 去掉「R 奶牛猫」里生硬的稀有度字母，直接亲切写「免费领 奶牛猫 / 哈士奇 / 卡皮巴拉 / 国宝滚滚」；
+ * - 将目标萌宠头像从左侧移到进度条**最右端（终点线！）**，让 3D 糖果高光进度条直接“冲向萌宠”；
+ * - 进度条加粗至 12px + 柔白顶部高光 + 前端亮珠 + 右侧萌宠金色柔光圈；仅差 1 关时在萌宠下方亮起「下关领」暖红微标，
+ *   心理距离瞬间拉近到“触手可及”！
  */
 
 const FONT_FAMILY = '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
@@ -66,9 +63,6 @@ export const PET_MILESTONES: PetMilestoneDef[] = [
 
 const RARITY_ORDER: Record<string, number> = { R: 1, SR: 2, SSR: 3, SP: 4 };
 
-/**
- * 图鉴「全部」标签按稀有度规范排序（R -> SR -> SSR -> SP，同档内按价格升序）
- */
 export function sortPetsByRarity<T extends { rarity: string; price?: number; id: string }>(pets: T[]): T[] {
   return [...pets].sort((a, b) => {
     const ra = RARITY_ORDER[a.rarity] ?? 99;
@@ -81,7 +75,6 @@ export function sortPetsByRarity<T extends { rarity: string; price?: number; id:
   });
 }
 
-/** 获取当前玩家尚未达到的下一个送宠里程碑（100 关之后返回 null，自动切回 5 关宝箱） */
 export function getNextPetMilestone(clearedLevel: number, claimedMilestoneLevels: number[]): PetMilestoneDef | null {
   for (const m of PET_MILESTONES) {
     if (!claimedMilestoneLevels.includes(m.level) && clearedLevel < m.level) {
@@ -91,7 +84,6 @@ export function getNextPetMilestone(clearedLevel: number, claimedMilestoneLevels
   return null;
 }
 
-/** 通关第 clearedLevel 关时检查是否正好解锁某档里程碑送宠 */
 export function checkTriggeredMilestone(
   clearedLevel: number,
   claimedMilestoneLevels: number[]
@@ -127,7 +119,7 @@ function roundRectPath(
 }
 
 /**
- * 胜利弹窗内「下只免费萌宠进度条」（100 关前替代 5 关宝箱条，极大提升点「下一关」冲动）
+ * 胜利弹窗「冲刺终点感」下只免费萌宠进度条（目标萌宠在最右端终点，3D 糖果条直接冲向萌宠！）
  */
 export function drawVictoryMilestoneBar(
   ctx: CanvasRenderingContext2D,
@@ -142,47 +134,134 @@ export function drawVictoryMilestoneBar(
   const prevTarget =
     PET_MILESTONES.find((m, idx) => PET_MILESTONES[idx + 1]?.level === milestone.level)?.level ?? 0;
   const span = Math.max(1, milestone.level - prevTarget);
-  const progress = Math.max(0.05, Math.min(1, (clearedLevel - prevTarget) / span));
+  const doneInStage = Math.max(0, clearedLevel - prevTarget);
+  const progress = Math.max(0.08, Math.min(0.96, doneInStage / span));
   const remain = Math.max(1, milestone.level - clearedLevel);
+  const isAlmost = remain === 1;
 
   ctx.save();
-  ctx.fillStyle = '#fffbeb';
-  roundRectPath(ctx, x, y, w, h, 14);
+  // 1. 柔暖奶油渐变卡片 + 轻阴影
+  ctx.shadowColor = 'rgba(245, 158, 11, 0.12)';
+  ctx.shadowBlur = 10;
+  ctx.shadowOffsetY = 2;
+  const cardG = ctx.createLinearGradient(x, y, x + w, y + h);
+  cardG.addColorStop(0, '#fffdf7');
+  cardG.addColorStop(1, '#fff7ed');
+  ctx.fillStyle = cardG;
+  roundRectPath(ctx, x, y, w, h, 16);
   ctx.fill();
-  ctx.lineWidth = 1.4;
-  ctx.strokeStyle = 'rgba(245, 158, 11, 0.38)';
+  ctx.shadowColor = 'transparent';
+
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = isAlmost ? 'rgba(249, 115, 22, 0.55)' : 'rgba(245, 158, 11, 0.35)';
   ctx.stroke();
 
-  // 左侧萌宠预览小头像
-  const avSz = h - 14;
-  if (petAvatar) {
-    ctx.drawImage(petAvatar, x + 10, y + 7, avSz, avSz);
-  }
-  const textX = x + 16 + avSz;
-  const rightX = x + w - 12;
+  // 2. 右侧终点线：金色柔光圆环 + 萌宠大头像（进度条冲向它！）
+  const avSize = Math.min(44, h - 8);
+  const avCx = x + w - 12 - avSize / 2;
+  const avCy = y + h / 2;
 
-  ctx.font = `800 12.5px ${FONT_FAMILY}`;
-  ctx.fillStyle = '#92400e';
+  // 柔和发光底环
+  const glowR = avSize * 0.64;
+  const glowG = ctx.createRadialGradient(avCx, avCy, avSize * 0.2, avCx, avCy, glowR);
+  glowG.addColorStop(0, isAlmost ? 'rgba(251, 146, 60, 0.45)' : 'rgba(253, 224, 71, 0.38)');
+  glowG.addColorStop(1, 'rgba(253, 224, 71, 0)');
+  ctx.fillStyle = glowG;
+  ctx.beginPath();
+  ctx.arc(avCx, avCy, glowR, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 白底描边圆托
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(avCx, avCy, avSize * 0.52, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = isAlmost ? '#fb923c' : '#fbbf24';
+  ctx.stroke();
+
+  if (petAvatar) {
+    ctx.drawImage(petAvatar, avCx - avSize * 0.48, avCy - avSize * 0.48, avSize * 0.96, avSize * 0.96);
+  }
+
+  // 仅差 1 关时在头像底部挂「下关领」暖红微标
+  if (isAlmost) {
+    const tagW = 38;
+    const tagH = 15;
+    const tagX = avCx - tagW / 2;
+    const tagY = avCy + avSize * 0.36;
+    ctx.fillStyle = '#ef4444';
+    roundRectPath(ctx, tagX, tagY, tagW, tagH, tagH / 2);
+    ctx.fill();
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+    ctx.font = `800 9.5px ${FONT_FAMILY}`;
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('下关领', avCx, tagY + tagH / 2 + 0.5);
+  }
+
+  // 3. 左侧文案区（去掉 R/SR 字母，直接写「再过 1 关免费领 奶牛猫」+ 右侧「2/3」）
+  const leftPad = 14;
+  const barLeft = x + leftPad;
+  const barRight = avCx - avSize * 0.56 - 8;
+  const barW = Math.max(80, barRight - barLeft);
+
+  const preText = isAlmost ? '再过 1 关免费领 ' : `再过 ${remain} 关免费领 `;
+  const nameText = milestone.displayName;
+  const fracText = `${doneInStage}/${span}`;
+  const textY = y + 18;
+
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText(`再过 ${remain} 关免费领 ${milestone.rarity} ${milestone.displayName}`, textX, y + 18, rightX - textX);
+  ctx.font = `700 12.5px ${FONT_FAMILY}`;
+  const preW = ctx.measureText(preText).width;
+  ctx.fillStyle = '#78350f';
+  ctx.fillText(preText, barLeft, textY);
 
-  // 进度条
-  const barX = textX;
-  const barY = y + h - 18;
-  const barW = rightX - barX;
-  const barH = 8;
+  ctx.font = `900 13.5px ${FONT_FAMILY}`;
+  ctx.fillStyle = '#ea580c';
+  ctx.fillText(nameText, barLeft + preW, textY);
+
+  ctx.font = `800 12px ${FONT_FAMILY}`;
+  ctx.fillStyle = '#b45309';
+  ctx.textAlign = 'right';
+  ctx.fillText(fracText, barRight, textY);
+
+  // 4. 加粗 12px 3D 糖果高光进度条（直冲右侧萌宠！）
+  const barH = 12;
+  const barY = y + h - 22;
+
+  // 内凹底槽
   ctx.fillStyle = '#fde68a';
-  roundRectPath(ctx, barX, barY, barW, barH, barH / 2);
+  roundRectPath(ctx, barLeft, barY, barW, barH, barH / 2);
   ctx.fill();
 
+  // 暖橙金糖果进度填充
   const fillW = Math.max(barH, barW * progress);
-  const g = ctx.createLinearGradient(barX, barY, barX + fillW, barY);
-  g.addColorStop(0, '#fb923c');
-  g.addColorStop(1, '#f59e0b');
-  ctx.fillStyle = g;
-  roundRectPath(ctx, barX, barY, fillW, barH, barH / 2);
+  const fg = ctx.createLinearGradient(barLeft, barY, barLeft + fillW, barY);
+  fg.addColorStop(0, '#fbbf24');
+  fg.addColorStop(0.55, '#fb923c');
+  fg.addColorStop(1, '#f97316');
+  ctx.fillStyle = fg;
+  roundRectPath(ctx, barLeft, barY, fillW, barH, barH / 2);
   ctx.fill();
+
+  // 顶部柔白果冻高光条
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.42)';
+  roundRectPath(ctx, barLeft + 3, barY + 2, Math.max(6, fillW - 6), 3.6, 2);
+  ctx.fill();
+
+  // 进度条最前端亮白脉冲珠（增强“即将撞线”视觉张力）
+  const tipX = barLeft + fillW - barH / 2;
+  const tipY = barY + barH / 2;
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(tipX, tipY, 3.4, 0, Math.PI * 2);
+  ctx.fill();
+
   ctx.restore();
 }
 
@@ -193,9 +272,7 @@ export interface NewPetArrivalOptions {
   rarity: 'R' | 'SR' | 'SSR' | 'SP';
   quote: string;
   petAvatar?: CanvasImageSource | null;
-  /** 若玩家此前已买过，提示自动折算金币数（0 表示新解锁） */
   refundedCoins?: number;
-  /** 是否顺势提示开启「百变混搭」（如第 3 关首次拥有 2 只宠时传 true） */
   suggestMixMode?: boolean;
   nowMs: number;
 }
@@ -206,9 +283,6 @@ export interface NewPetArrivalHitBoxes {
   close: HitBox;
 }
 
-/**
- * 「新萌宠报到！」高光仪式感开箱弹窗（领里程碑宠或新购萌宠时弹出）
- */
 export function drawNewPetArrivalModal(
   ctx: CanvasRenderingContext2D,
   opts: NewPetArrivalOptions
@@ -233,7 +307,6 @@ export function drawNewPetArrivalModal(
   ctx.fill();
   ctx.shadowColor = 'transparent';
 
-  // 顶部柔光底色
   ctx.save();
   roundRectPath(ctx, cardX, cardY, cardW, cardH, cardR);
   ctx.clip();
@@ -244,14 +317,12 @@ export function drawNewPetArrivalModal(
   ctx.fillRect(cardX, cardY, cardW, 180);
   ctx.restore();
 
-  // 顶部标题
   ctx.font = `900 20px ${FONT_FAMILY}`;
   ctx.fillStyle = '#1e293b';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(refundedCoins ? '里程碑奖励到账！' : '新萌宠报到！', canvasW / 2, cardY + 34);
 
-  // 旋转放射光环 + 大萌宠
   const petCx = canvasW / 2;
   const petCy = cardY + 132;
   ctx.save();
@@ -274,7 +345,6 @@ export function drawNewPetArrivalModal(
     ctx.drawImage(petAvatar, petCx - 58, petCy - 58 + hop, 116, 116);
   }
 
-  // 稀有度徽章 + 名字
   const badgeColor =
     rarity === 'SP' ? '#dc2626' : rarity === 'SSR' ? '#ca8a04' : rarity === 'SR' ? '#7c3aed' : '#2563eb';
   ctx.font = `900 18px ${FONT_FAMILY}`;
@@ -294,14 +364,12 @@ export function drawNewPetArrivalModal(
   ctx.textAlign = 'left';
   ctx.fillText(petName, startX + bW + 8, cardY + 217.5);
 
-  // 台词或折算金币提示
   ctx.font = `600 13px ${FONT_FAMILY}`;
   ctx.fillStyle = '#64748b';
   ctx.textAlign = 'center';
   const sub = refundedCoins ? `你已拥有该萌宠，已自动返还 +${refundedCoins} 金币！` : `“${quote}”`;
   ctx.fillText(sub, canvasW / 2, cardY + 248, cardW - 36);
 
-  // 主按钮：「立即换上出战」
   const padX = 22;
   const btnW = cardW - padX * 2;
   const btnX = cardX + padX;
@@ -336,7 +404,6 @@ export function drawNewPetArrivalModal(
     enableMixHit = { x: btnX, y: mixY, w: btnW, h: 40 };
   }
 
-  // 右上角关闭
   const closeCx = cardX + cardW - 26;
   const closeCy = cardY + 26;
   ctx.fillStyle = '#f1f5f9';
@@ -362,9 +429,6 @@ export function drawNewPetArrivalModal(
   };
 }
 
-/**
- * 图鉴分类页顶部「集邮进度条」（集齐该分类领 500 金币，直接拉动全收集）
- */
 export function drawCategoryCollectionBar(
   ctx: CanvasRenderingContext2D,
   x: number,
