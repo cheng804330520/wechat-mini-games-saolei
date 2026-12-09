@@ -10,6 +10,8 @@
  * - Strictly compliant: NO ctx.roundRect(), NO Canvas Emoji, NO leading '/'.
  */
 
+import { isPatternButtonVisible } from './preSubmitFixesV150';
+
 export type DynamicToolbarId = 'pattern' | 'hint' | 'find' | 'assist';
 
 export interface DynamicToolbarRect {
@@ -110,12 +112,14 @@ export function computeDynamicToolbarLayout(
     horizontalPadding = 14,
   } = params;
 
+  const showPattern = isPatternButtonVisible(level, isDailyChallenge);
   const showAssist = isAssistAvailableToday(level, isDailyChallenge);
-  const ids: DynamicToolbarId[] = showAssist
-    ? ['pattern', 'hint', 'find', 'assist']
-    : ['pattern', 'hint', 'find'];
+  const ids: DynamicToolbarId[] = [];
+  if (showPattern) ids.push('pattern');
+  ids.push('hint', 'find');
+  if (showAssist) ids.push('assist');
 
-  const gap = showAssist ? 8 : 12;
+  const gap = ids.length >= 4 ? 8 : 12;
   const safeOffset = Math.max(0, Math.min(safeAreaBottom, 44));
   const bottomMargin = 14 + safeOffset;
   const y = Math.round(screenH - bottomMargin - barHeight);

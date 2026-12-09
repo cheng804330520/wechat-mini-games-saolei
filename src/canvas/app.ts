@@ -104,6 +104,11 @@ import {
   getUnifiedTimerDisplay,
   getDailyToolAccess
 } from '@/modules/dailyChallengeFixesV150'
+import {
+  applyAutoClearOnEnable,
+  pickStaticAssistShareImage,
+  shouldTriggerPatternGuide
+} from '@/modules/preSubmitFixesV150'
 import { drawPolishedHomeTopHud, drawSettingsButton, preloadSettingsIcon } from '@/core/topHudRenderer'
 import { drawPolishedInGameStatusBar } from '@/core/inGameStatusBarRenderer'
 import { drawPolishedSettingsModal } from '@/core/settingsModalRenderer'
@@ -1105,9 +1110,10 @@ export class MaomaoCanvasApp {
     this.step7Targets = []
     this.levelStartTs = this.now
     this.bigBoardBannerUntil = !daily && lv.isBoss ? this.now + 1200 : 0
-    if (lv.size >= 7 && !this.player.data.colorblind && !this.p.storageGet('maomao_bigboard_cb_tip_shown', '')) {
+    const hasShownPatternGuide = !!this.p.storageGet('maomao_bigboard_cb_tip_shown', '')
+    if (shouldTriggerPatternGuide(lvId, daily, hasShownPatternGuide) && !this.player.data.colorblind) {
       this.p.storageSet('maomao_bigboard_cb_tip_shown', '1')
-      this.gentleTipText = '大棋盘颜色较多，可点右下角开启「纹路」更好区分哦~'
+      this.gentleTipText = '新解锁「纹路」功能，可点左下角开启更好区分色块哦~'
       this.gentleTipUntil = this.now + 3500
     } else if (!daily && lvId === 2) {
       this.gentleTipText = '小技巧：先找格子最少的色块下手~'
@@ -2325,12 +2331,12 @@ export class MaomaoCanvasApp {
       barHeight: propH,
       horizontalPadding: dockPadX
     })
-    const rectPattern = toolbarRects.find((r) => r.id === 'pattern')!
+    const rectPattern = toolbarRects.find((r) => r.id === 'pattern')
     const rectHint = toolbarRects.find((r) => r.id === 'hint')!
     const rectFind = toolbarRects.find((r) => r.id === 'find')!
     const rectAssist = toolbarRects.find((r) => r.id === 'assist')
-    const tbW = rectPattern.w
-    const propY = rectPattern.y
+    const tbW = rectHint.w
+    const propY = rectHint.y
 
     const drawToolPropCard = (
       id: string,
@@ -2534,8 +2540,8 @@ export class MaomaoCanvasApp {
       }, findShowAdBadge)
     }
 
-    // Leftmost: 纹路 (fixed slot 0: pattern -> hint -> find [-> assist])
-    {
+    // Leftmost: 纹路 (unlocked at Level 12+, always visible in Daily Challenge)
+    if (rectPattern) {
       const cbOn = this.player.data.colorblind
       drawToolPropCard(
         'tool_cb',
@@ -2552,7 +2558,7 @@ export class MaomaoCanvasApp {
       )
     }
 
-    // 4th slot (dynamic): 助力 (mainline >= 10, not daily, unused today)
+    // 4th slot (dynamic): 助力 (mainline >= 10, not daily, unused today; uses pre-made static share image)
     if (rectAssist) {
       drawToolPropCard(
         'tool_assist',
@@ -2563,7 +2569,14 @@ export class MaomaoCanvasApp {
         () => {
           if (!this.engine || !this.level) return
           triggerAssistShare({
-            shareImageUrl: 'assets/ui/share_cover_1.png',
+            shareImageUrl: pickStaticAssistShareImage(
+              [
+                'assets/ui/share_cover_1.jpg',
+                'assets/ui/share_cover_2.jpg',
+                'assets/ui/share_cover_3.jpg'
+              ],
+              'assets/ui/share_cover_1.jpg'
+            ),
             onSuccess: () => {
               this.triggerDirectHint()
             }
@@ -3132,10 +3145,32 @@ export class MaomaoCanvasApp {
       this.addHit('modal_close', hb.close.x, hb.close.y, hb.close.w, hb.close.h, () => {
         this.modal = ''
       })
+      const runInstantAutoClear = () => {
+        if (!this.engine || !this.level) return
+        const placedCats: Array<{ row: number; col: number }> = []
+        for (let r = 0; r < this.level.size; r++) {
+          for (let c = 0; c < this.level.size; c++) {
+            if (this.engine.board[r][c] === 2) placedCats.push({ row: r, col: c })
+          }
+        }
+        const marked = applyAutoClearOnEnable({
+          enabled: true,
+          isDailyChallenge: this.isDaily,
+          size: this.level.size,
+          regions: this.level.regions,
+          placedCats,
+          isCellEmpty: (r, c) => this.engine!.board[r][c] === 0,
+          markCellAsX: (r, c) => {
+            this.engine!.board[r][c] = 1
+          }
+        })
+        if (marked > 0) this.persistRunIfMain()
+      }
       this.addHit('autox_ad', hb.watchAd.x, hb.watchAd.y, hb.watchAd.w, hb.watchAd.h, () => {
         this.runRewardedAd('auto_clear', () => {
           const left = grantAutoXRounds(AUTO_X_ROUNDS_PER_UNLOCK)
           this.modal = ''
+          runInstantAutoClear()
           this.showToast(`已开启 ${AUTO_X_ROUNDS_PER_UNLOCK} 局自动清格（当前共 ${left} 局）！`, '', 3200)
         })
       })
@@ -3143,6 +3178,7 @@ export class MaomaoCanvasApp {
         this.addHit('autox_trial', hb.freeTrial.x, hb.freeTrial.y, hb.freeTrial.w, hb.freeTrial.h, () => {
           if (activateDailyFreeTrial()) {
             this.modal = ''
+            runInstantAutoClear()
             this.showToast('已开启今日免费试用 1 局自动清格！', '', 3000)
           }
         })
@@ -3155,6 +3191,7 @@ export class MaomaoCanvasApp {
         this.player.addCoins(-AUTO_X_COIN_COST)
         const left = grantAutoXRounds(AUTO_X_ROUNDS_PER_UNLOCK)
         this.modal = ''
+        runInstantAutoClear()
         this.showToast(`已开启 ${AUTO_X_ROUNDS_PER_UNLOCK} 局自动清格（当前共 ${left} 局）！`, '', 3200)
       })
       return

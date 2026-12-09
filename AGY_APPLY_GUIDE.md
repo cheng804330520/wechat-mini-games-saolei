@@ -1,37 +1,46 @@
-# 《猫猫藏哪啦》v1.5.0 最终发布前合入包执行手册（致 agy）
+# 《猫猫藏哪啦》v1.5.0 提审前 3 项细节修复执行手册（致 agy）
 
-> 基线版本：`v1.5.0`（`commit 50a3e0a`）
+> 基线版本：`v1.5.0`（`commit 8b1e164`）
 > **铁律**：严禁自由发挥、严禁修改未提及的稳定模块；严格遵守零 `ctx.roundRect()`、零 Canvas Emoji、零前导 `/`、微信主包 `< 4.00 MB`。
 
 ---
 
 ## 执行步骤（严格按序 1 → 4）
 
-### 步骤 1：一键替换最终版题库 `src/data/levels_1000.json`
-- 直接用本包内的 `src/data/levels_1000.json` **原样覆盖** 项目中的 `src/data/levels_1000.json`。
-- **严禁改动题库内任何字段、顺序或版本号**（已验证 1000/1000 唯一解、18-20 关解锁 8×8、36-50 关起投放中高难度、全库 3 爬坡 + 1 放松锯齿波浪、8 档标签稀缺度校准）。
+### 步骤 1：复制标准件到项目目录
+将本包内的 `src/modules/preSubmitFixesV150.ts` 原样复制到项目 `src/modules/` 目录。
 
-### 步骤 2：修复每日挑战「顶部双倒计时重叠」Bug
-1. 将本包内的 `src/modules/dailyChallengeFixesV150.ts` 复制到项目 `src/modules/`。
-2. 定位顶部状态栏计时器胶囊绘制代码：
-   - **彻底删除**每日挑战额外叠加绘制的第二个红色倒计时文本（截图中 `00:10` 右侧重叠了一个红色 `00:10`）；
-   - 改为**只绘制一次**时间文本，统一调用 `getUnifiedTimerDisplay({ isDailyChallenge, elapsedSec, dailyRemainingSec })`，直接用其返回的 `text`、`textColor`、`pulseScale` 绘制在胶囊居中位置，确保任何时候都只显示 1 个计时数字。
+### 步骤 2：修复「自动清格」中途开启立即补标逻辑
+1. 定位设置面板 / 局内切换「自动清格（autoClear）」开关的回调处。
+2. 当玩家在一关中**任意阶段**将「自动清格」从关切到开时，立即调用 `applyAutoClearOnEnable({...})`：
+   - 若棋盘上**已有**翻出的萌宠：立刻将当前所有被这些萌宠排除的空格（同行、同列、同色块、周围 8 格）全部自动标记 `X` 并刷新画面；
+   - 若棋盘上**尚未**翻出任何萌宠：当前不标记，等玩家翻出第一只萌宠后，按原有自动清格逻辑自动开始标记。
+3. 每日挑战中「自动清格」保持禁用不变。
 
-### 步骤 3：每日挑战「思路 + 查找双禁用」且「工程模式可调试」
-1. 在局内底部工具栏渲染与点击拦截处，调用 `getDailyToolAccess(isDailyChallenge, isDevModeEnabled)`（其中 `isDevModeEnabled` 为 7 连点「游戏设置」开启的隐藏开发者模式开关状态）：
-   - **普通玩家进入每日挑战**：`思路` 与 `查找` **全部禁用**，底部按钮文字均显示 `挑战禁用`，隐藏右上角视频小图标，点击无效/轻提示；
-   - **工程模式开启时进入每日挑战**：`思路` 与 `查找` **放行可用**（按钮显示 `思路(调试)`、`查找(调试)`），方便开发者调试测试；
-   - **主线关卡**：保持原有逻辑完全不变。
-2. 同步将 `src/modules/dailyChallengeUiPolish.ts` 中第 3 条规则文案更新为 `DAILY_ENTRY_RULE_TEXT`（`免费不扣体力 · 禁用思路、查找与自动清格`）。
+### 步骤 3：修复「对局助力」分享图（禁用实时截图）
+1. 定位点击「助力」调用 `triggerAssistShare(...)` 处。
+2. **彻底移除**为「助力」生成实时 Canvas 截图的逻辑（如 `toTempFilePathSync`）。
+3. 改为调用 `pickStaticAssistShareImage(EXISTING_SHARE_IMAGES)`，直接复用项目中**之前做好的静态分享图数组**（与右上角转发/胜利分享共用的那几张图，确保路径无前导 `/`）。
 
-### 步骤 4：构建、校验并推送
-1. 执行构建，确认微信主包 `< 4.00 MB`，Console 零报错；
-2. 抽检：
-   - 每日挑战顶部计时器胶囊在 `>15s` 与 `<=15s` 均只显示 **1 个**时间数字（`<=15s` 仅变红脉冲，无重叠）；
-   - 每日挑战默认状态下，底栏「思路」「查找」均显示「挑战禁用」且不可点；7 连点开启工程模式后，两者均可正常点击使用；
-   - 主线第 18 关为 8×8、第 39 关起出现中高难度题、第 1000 关为传说。
+### 步骤 4：对齐「纹路」按钮出现时机与引导提示（消除 10 关 vs 12 关错位）
+1. 统一使用 `src/modules/preSubmitFixesV150.ts` 中的 `PATTERN_UNLOCK_LEVEL = 12` 作为唯一真相源：
+   - 在底栏布局计算（`toolbarDynamicV150.ts` 及对应渲染/点击处）中，用 `isPatternButtonVisible(level, isDailyChallenge)` 控制「纹路」按钮是否出现：
+     - **主线 1～9 关**：显示 **`思路 · 查找`**（2 格居中）；
+     - **主线 10～11 关**：显示 **`思路 · 查找 · 助力`**（若当日助力已用完则为 2 格居中），把第 10 关专注留给「助力」；
+     - **主线 >= 12 关**：正式解锁「纹路」，显示 **`纹路 · 思路 · 查找 · 助力`**（4 变 3 动态布局）；
+     - **每日挑战**：始终显示「纹路」，与「思路/查找（挑战禁用）」组成 3 格。
+   - 在纹路引导提示触发处，统一改用 `shouldTriggerPatternGuide(level, isDailyChallenge, hasShownPatternGuide)`，确保**第 12 关首次出现「纹路」按钮的同一时间弹出引导提示**，彻底消除错位。
+
+---
+
+## 构建、自检与交付
+1. 执行构建，确认微信主包 `< 4.00 MB`，Console 零红字报错；
+2. 抽检 3 项：
+   - 任意主线关先手动放 1 只猫，再去设置里打开「自动清格」，返回棋盘立刻看到周围/同行/同列/同色块全自动打上 `X`；
+   - 第 10 关点击「助力」，分享卡片使用既有的静态分享图，不再截取当前棋盘；
+   - 第 10、11 关底栏不出现「纹路」，进入第 12 关时「纹路」首次出现并同步触发引导。
 3. 提交并推送 GitHub：
    ```bash
-   git add . && git commit -m "fix(v1.5.0): final fast-track sawtooth levels, fix daily dual timer, disable daily hint with dev override" && git push
+   git add . && git commit -m "fix(v1.5.0): instant auto-clear on toggle, static assist share image, sync pattern unlock & guide at L12" && git push
    ```
 4. 回复汇报：修改文件列表、最新微信主包体积（MB）及 `?v=<commit_hash>` 预览链接。
