@@ -78,6 +78,17 @@ import { drawComboBadge, floatingText } from '@/core/floatingTextSystem'
 import { drawHomeCtaButton } from '@/core/homeCtaButtonRenderer'
 import { drawVictoryPetSpeechBubble, pickNextVictoryQuote, pickVictoryPetQuote } from '@/core/petVictoryQuotes'
 import { victoryBoardWave } from '@/core/victoryBoardWaveAnimator'
+import { computeBottomToolbarLayout } from '@/modules/toolbarSafeAreaCheck'
+import {
+  DAILY_CHALLENGE_CONFIG,
+  isDailyChallengeClearedToday,
+  getDailyChallengeState,
+  recordDailyChallengeClear,
+  claimDailyMilestoneIfEligible,
+  buildDailyLeaderboardView,
+  drawDailyLeaderboardCard,
+  getTodayDateKey
+} from '@/modules/dailyChallengeV150'
 import { drawPolishedHomeTopHud, drawSettingsButton, preloadSettingsIcon } from '@/core/topHudRenderer'
 import { drawPolishedInGameStatusBar } from '@/core/inGameStatusBarRenderer'
 import { drawPolishedSettingsModal } from '@/core/settingsModalRenderer'
@@ -203,6 +214,8 @@ export class MaomaoCanvasApp {
     | 'settings'
     | 'checkin'
     | 'dailyIntro'
+    | 'dailyTimeout'
+    | 'dailyDone'
     | 'guide'
     | 'pause'
     | 'exitConfirm'
@@ -289,6 +302,7 @@ export class MaomaoCanvasApp {
   private victoryQuote = ''
   private victoryOpenTs = 0
   private autoNextAfterArrival = false
+  private dailyTimeLimitSec = DAILY_CHALLENGE_CONFIG.TIME_LIMIT_SEC
   private previewThemeIndex: number | null = null
   private pendingArrival: {
     petId: string
@@ -878,6 +892,31 @@ export class MaomaoCanvasApp {
           onCommitProgress: () => {
             consumeAutoXRoundOnWin()
             if (wonIsDaily) {
+              const firstDailyToday = !isDailyChallengeClearedToday()
+              recordDailyChallengeClear(wonElapsedSec)
+              if (firstDailyToday) {
+                this.player.addCoins(DAILY_CHALLENGE_CONFIG.BASE_REWARD_COINS)
+                const ms = claimDailyMilestoneIfEligible()
+                if (ms) {
+                  if (ms.rewardType === 'coins') {
+                    this.player.addCoins(ms.coins)
+                    this.showToast(`每日挑战${ms.label}已到账！`, '', 3400)
+                  } else {
+                    const targetRarity = ms.rewardType === 'pet_ssr' ? 'SSR' : 'SR'
+                    const unowned = SKINS_48.find(
+                      (s) => s.rarity === targetRarity && !this.player.data.ownedPets.includes(s.id)
+                    )
+                    if (unowned) {
+                      this.player.data.ownedPets.push(unowned.id)
+                      this.player.save()
+                      this.showToast(`每日挑战${ms.label}：解锁「${unowned.name}」！`, '', 3600)
+                    } else {
+                      this.player.addCoins(ms.coinsFallback)
+                      this.showToast(`每日挑战${ms.label}（已拥有，返还 +${ms.coinsFallback} 币）`, '', 3600)
+                    }
+                  }
+                }
+              }
               branchAnalytics.reportFeatureComplete('daily_challenge')
             } else {
               branchAnalytics.reportLevelWin(wonLevelId)
@@ -996,6 +1035,7 @@ export class MaomaoCanvasApp {
     this.victoryGuard.reset()
     victoryBoardWave.reset()
     this.autoNextAfterArrival = false
+    this.dailyTimeLimitSec = DAILY_CHALLENGE_CONFIG.TIME_LIMIT_SEC
     this.activeVictoryHooks = null
     this.juiceFx.reset()
     this.cellRevealedAt.clear()
@@ -1647,21 +1687,41 @@ export class MaomaoCanvasApp {
         this.showToast('请在微信小游戏内进入游戏圈交流~')
       })
       mountTransparentGameClubOver({ left: 12, top: sideY + 160, width: 70, height: 74 })
+      const canCheckinToday = this.player.canCheckin()
       drawCloudCapsule(
         W - 82,
         sideY,
         'icon_checkin',
-        '签到',
+        canCheckinToday ? '签到' : '已签到',
         () => {
           branchAnalytics.reportFeatureExpose('checkin')
           this.modal = 'checkin'
         },
-        this.player.canCheckin() ? '!' : undefined
+        canCheckinToday ? '!' : undefined
       )
-      drawCloudCapsule(W - 82, sideY + 80, 'icon_daily', '每日挑战', () => {
-        branchAnalytics.reportFeatureExpose('daily_challenge')
-        this.modal = 'dailyIntro'
-      })
+      const dailyClearedToday = isDailyChallengeClearedToday()
+      drawCloudCapsule(
+        W - 82,
+        sideY + 80,
+        'icon_daily',
+        dailyClearedToday ? '已挑战' : '每日挑战',
+        () => {
+          branchAnalytics.reportFeatureExpose('daily_challenge')
+          this.modal = dailyClearedToday ? 'dailyDone' : 'dailyIntro'
+        }
+      )
+      if (dailyClearedToday) {
+        // Soft green "已挑战" status dot on top-right of daily capsule (no red dot)
+        ctx.save()
+        ctx.fillStyle = '#22C55E'
+        ctx.beginPath()
+        ctx.arc(W - 82 + 60, sideY + 80 + 10, 5.5, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.strokeStyle = '#FFFFFF'
+        ctx.lineWidth = 1.6
+        ctx.stroke()
+        ctx.restore()
+      }
       drawCloudCapsule(W - 82, sideY + 160, 'icon_tutorial', '玩法教学', () => {
         branchAnalytics.reportFeatureExpose('tutorial')
         this.startOnboardingBoard(true)
@@ -1810,8 +1870,18 @@ export class MaomaoCanvasApp {
       // Row 2: Polished In-Game Status Bar (v1.3.1: 34px tall hearts / remaining / timer / ? rules)
       const subY = top + 42
       const sec = Math.floor(this.elapsedMs / 1000)
-      const m = String(Math.floor(sec / 60)).padStart(2, '0')
-      const s = String(sec % 60).padStart(2, '0')
+      let displaySec = sec
+      let dailyUrgent = false
+      if (this.isDaily) {
+        const remainSec = Math.max(0, Math.ceil(this.dailyTimeLimitSec - this.elapsedMs / 1000))
+        displaySec = remainSec
+        dailyUrgent = remainSec <= 15 && remainSec > 0
+        if (remainSec <= 0 && !this.modal && this.engine && !this.engine.isWon()) {
+          this.modal = 'dailyTimeout'
+        }
+      }
+      const m = String(Math.floor(displaySec / 60)).padStart(2, '0')
+      const s = String(displaySec % 60).padStart(2, '0')
       const remaining = Math.max(0, this.level.size - this.engine.getFoundCount())
       const statusBar = drawPolishedInGameStatusBar(ctx, {
         x: 12,
@@ -1823,6 +1893,18 @@ export class MaomaoCanvasApp {
         timeText: `${m}:${s}`,
         petAvatar: this.assets.getThumb(this.player.data.equippedPet) || null
       })
+      if (dailyUrgent) {
+        const pulse = 1 + 0.08 * Math.sin(this.now / 140)
+        ctx.save()
+        ctx.translate(W - 102, subY + 17)
+        ctx.scale(pulse, pulse)
+        ctx.fillStyle = '#DC2626'
+        ctx.font = this.fBody(14, 900)
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'middle'
+        ctx.fillText(`${m}:${s}`, 0, 0)
+        ctx.restore()
+      }
       this.addHit(
         'top_help',
         statusBar.rulesBtn.x,
@@ -2202,12 +2284,29 @@ export class MaomaoCanvasApp {
       return
     }
     // Bottom 3D Game Tool Prop Dock (.ingame-tool-dock + .tool-prop-card)
+    // v1.5.0: Unified safeAreaBottom layout via computeBottomToolbarLayout() so draw & hit-test share exact coords
+    const wxSys = typeof (globalThis as any).wx !== 'undefined' && (globalThis as any).wx.getSystemInfoSync
+      ? (globalThis as any).wx.getSystemInfoSync()
+      : null
+    const safeAreaBottom =
+      wxSys && wxSys.safeArea && typeof wxSys.screenHeight === 'number'
+        ? Math.max(0, wxSys.screenHeight - wxSys.safeArea.bottom)
+        : 0
     const dockW = Math.min(W - 24, 356)
-    const dockX = (W - dockW) / 2
+    const dockPadX = Math.max(12, Math.floor((W - dockW) / 2))
     const dockGap = 12
-    const tbW = (dockW - dockGap * 2) / 3
     const propH = 76
-    const propY = H - propH - 14
+    const toolbarRects = computeBottomToolbarLayout({
+      screenW: W,
+      screenH: H,
+      safeAreaBottom,
+      barHeight: propH,
+      horizontalPadding: dockPadX,
+      gap: dockGap
+    })
+    const dockX = toolbarRects[0].x
+    const tbW = toolbarRects[0].w
+    const propY = toolbarRects[0].y
 
     const drawToolPropCard = (
       id: string,
@@ -2998,12 +3097,18 @@ export class MaomaoCanvasApp {
             ? 496
           : this.modal === 'checkin'
             ? 430
+        : this.modal === 'dailyDone'
+          ? 468
+          : this.modal === 'dailyTimeout'
+            ? 304
         : this.modal === 'win'
           ? Math.min(
               H - 28,
-              492 +
-                (this.lastFirstWinToday && !this.claimedFirstWinAd && isRewardedAdAvailable() ? 48 : 0) +
-                (isRewardedAdAvailable() ? 68 : 0)
+              this.isDaily
+                ? 540
+                : 492 +
+                    (this.lastFirstWinToday && !this.claimedFirstWinAd && isRewardedAdAvailable() ? 48 : 0) +
+                    (isRewardedAdAvailable() ? 68 : 0)
             )
           : this.modal === 'desktopReward' || this.modal === 'guide'
             ? 404
@@ -3550,10 +3655,172 @@ export class MaomaoCanvasApp {
       ctx.fillText('每日挑战 · 全服同题', W / 2, cy + 44)
       ctx.font = '600 13px sans-serif'
       ctx.fillStyle = '#475569'
-      ctx.fillText('7×7～8×8 随机硬核棋盘 · 禁用查找与自动清格', W / 2, cy + 102)
-      ctx.fillText('仅保留「思路」救急 · 免费参与不扣体力', W / 2, cy + 132)
+      ctx.fillText('限时 60 秒 · 7×7～8×8 硬核棋盘 · 禁用查找与自动清格', W / 2, cy + 96)
+      ctx.fillText('通关 +150 金币（支持双倍领取）· 免费参与不扣体力', W / 2, cy + 126)
       this.drawPillText(cx + 24, cy + 196, cw - 48, 48, '立即开始挑战', '#A855F7', '#FFFFFF')
       this.addHit('daily_go', cx + 24, cy + 196, cw - 48, 48, () => this.startLevel(1, true))
+    } else if (this.modal === 'dailyTimeout') {
+      const adOk = isRewardedAdAvailable()
+      ctx.font = this.fBody(20, 800)
+      ctx.fillStyle = '#4E342E'
+      ctx.fillText('时间到啦', W / 2, cy + 48)
+      ctx.font = this.fBody(13.5, 600)
+      ctx.fillStyle = '#5D4037'
+      ctx.fillText('本次挑战不扣体力，看视频可保留进度继续！', W / 2, cy + 84)
+      if (adOk) {
+        this.drawPillText(cx + 24, cy + 114, cw - 48, 46, '看视频 +30 秒继续', '#FF7A1A', '#FFFFFF', 16.5)
+        this.addHit('daily_timeout_ad', cx + 24, cy + 114, cw - 48, 46, () => {
+          this.runRewardedAd('revive', () => {
+            this.dailyTimeLimitSec += DAILY_CHALLENGE_CONFIG.AD_EXTEND_SEC
+            this.modal = ''
+            this.showToast('已延长 30 秒，继续冲关！')
+          })
+        })
+      }
+      const rY = adOk ? cy + 172 : cy + 128
+      this.drawPillText(cx + 24, rY, cw - 48, 44, '重新挑战', '#52D938', '#FFFFFF', 16)
+      this.addHit('daily_timeout_retry', cx + 24, rY, cw - 48, 44, () => {
+        this.startLevel(1, true, true)
+      })
+      this.drawPillText(cx + 24, rY + 54, cw - 48, 42, '回主页', '#F1F5F9', '#5D4037', 15)
+      this.addHit('daily_timeout_home', cx + 24, rY + 54, cw - 48, 42, () => {
+        victoryBoardWave.reset()
+        this.scene = 'home'
+        this.modal = ''
+        healingAudio.playBgm('home')
+      })
+    } else if (this.modal === 'dailyDone') {
+      const st = getDailyChallengeState()
+      const lb = buildDailyLeaderboardView(st.clearSeconds || 32, st.clearTimestamp || Date.now(), getTodayDateKey(), this.now)
+      const petAlias: Record<string, string> = {
+        orange_cat: 'cat',
+        british_shorthair: 'british_blue',
+        garfield: 'scottish_fold',
+        black_cat: 'cow_cat'
+      }
+      const resolvePetImg = (pid: string): HTMLImageElement | null => {
+        const mapped = pid === 'orange_cat' ? this.player.data.equippedPet : (petAlias[pid] || pid)
+        return (this.assets.getThumb(mapped) as HTMLImageElement | null) || null
+      }
+      ctx.font = this.fDisp(20, 900)
+      ctx.fillStyle = '#3E2723'
+      ctx.fillText('今日已挑战 · 全服战绩', W / 2, cy + 36)
+      ctx.font = this.fBody(13, 700)
+      ctx.fillStyle = '#B45309'
+      ctx.fillText(
+        `用时 ${st.clearSeconds || 32} 秒 · 当前第 #${lb.playerRank} 名 · 累计 ${st.totalClearedDays} 天`,
+        W / 2,
+        cy + 64
+      )
+      drawDailyLeaderboardCard(
+        ctx,
+        { x: cx + 16, y: cy + 84, w: cw - 32, h: 256 },
+        lb.rows,
+        resolvePetImg
+      )
+      const shareY = cy + 356
+      this.drawPillText(cx + 24, shareY, cw - 48, 46, '炫耀战绩', '#3B82F6', '#FFFFFF', 16)
+      this.addHit('daily_done_share', cx + 24, shareY, cw - 48, 46, () => {
+        const s = st.clearSeconds || 32
+        const tStr = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
+        shareVictoryToFriend(this.level?.id || 1, st.totalClearedDays || 1, tStr)
+        if (!this.p.isWechat) {
+          this.showToast('今日全服战绩已复制，快去炫耀吧！', '', 2800)
+        }
+      })
+      this.drawPillText(cx + 24, shareY + 56, cw - 48, 40, '关闭', '#F1F5F9', '#5D4037', 14.5)
+      this.addHit('daily_done_close', cx + 24, shareY + 56, cw - 48, 40, () => {
+        this.modal = ''
+      })
+    } else if (this.modal === 'win' && this.isDaily) {
+      const st = getDailyChallengeState()
+      const clearSec = st.clearSeconds || Math.max(1, Math.floor(this.elapsedMs / 1000))
+      const lb = buildDailyLeaderboardView(clearSec, st.clearTimestamp || Date.now(), getTodayDateKey(), this.now)
+      const petAlias: Record<string, string> = {
+        orange_cat: 'cat',
+        british_shorthair: 'british_blue',
+        garfield: 'scottish_fold',
+        black_cat: 'cow_cat'
+      }
+      const resolvePetImg = (pid: string): HTMLImageElement | null => {
+        const mapped = pid === 'orange_cat' ? this.player.data.equippedPet : (petAlias[pid] || pid)
+        return (this.assets.getThumb(mapped) as HTMLImageElement | null) || null
+      }
+      drawVectorSpark(ctx, 'crown', W / 2, cy + 12, 22, 0, 1)
+      const ribW = 216
+      const ribX = W / 2 - ribW / 2
+      const ribY = cy + 22
+      this.roundRect(ribX, ribY, ribW, 34, 17)
+      const gRib = ctx.createLinearGradient(ribX, ribY, ribX + ribW, ribY)
+      gRib.addColorStop(0, '#7C3AED')
+      gRib.addColorStop(0.5, '#A855F7')
+      gRib.addColorStop(1, '#7C3AED')
+      ctx.fillStyle = gRib
+      ctx.fill()
+      ctx.font = this.fDisp(19, 900)
+      ctx.fillStyle = '#FFFFFF'
+      ctx.fillText('每日挑战通关！', W / 2, ribY + 17)
+
+      ctx.font = this.fBody(13.5, 800)
+      ctx.fillStyle = '#B45309'
+      ctx.fillText(
+        `基础奖励 +${DAILY_CHALLENGE_CONFIG.BASE_REWARD_COINS} 金币 · 用时 ${clearSec} 秒 · 累计 ${st.totalClearedDays} 天`,
+        W / 2,
+        cy + 74
+      )
+      drawDailyLeaderboardCard(
+        ctx,
+        { x: cx + 16, y: cy + 92, w: cw - 32, h: 248 },
+        lb.rows,
+        resolvePetImg
+      )
+
+      let dBtnY = cy + 354
+      if (isRewardedAdAvailable()) {
+        const heroW = cw - 36
+        const heroH = 50
+        this.drawPillText(
+          cx + 18,
+          dBtnY,
+          heroW,
+          heroH,
+          this.claimed10x
+            ? '已领双倍奖励（+300 币）'
+            : `看视频双倍领取（+${DAILY_CHALLENGE_CONFIG.DOUBLE_REWARD_COINS} 币）`,
+          this.claimed10x ? '#CBD5E1' : '#FF8A2B',
+          '#FFFFFF',
+          16
+        )
+        this.addHit('daily_win_2x', cx + 18, dBtnY, heroW, heroH, () => {
+          if (this.claimed10x) return
+          this.runRewardedAd('victory_10x', () => {
+            this.claimed10x = true
+            this.player.addCoins(DAILY_CHALLENGE_CONFIG.BASE_REWARD_COINS)
+            this.spawnFlyCoins(W / 2, dBtnY + 20, 10)
+            this.showToast(`双倍奖励 +${DAILY_CHALLENGE_CONFIG.DOUBLE_REWARD_COINS} 金币已到账！`, '', 3000)
+          })
+        })
+        dBtnY += 62
+      }
+
+      const rowW = cw - 36
+      const halfW = Math.floor((rowW - 10) / 2)
+      this.drawPillText(cx + 18, dBtnY, halfW, 46, '炫耀战绩', '#3B82F6', '#FFFFFF', 15.5)
+      this.addHit('daily_win_share', cx + 18, dBtnY, halfW, 46, () => {
+        const tStr = `${String(Math.floor(clearSec / 60)).padStart(2, '0')}:${String(clearSec % 60).padStart(2, '0')}`
+        shareVictoryToFriend(this.level?.id || 1, st.totalClearedDays || 1, tStr)
+        if (!this.p.isWechat) {
+          this.showToast('战绩文案已复制，快去炫耀给好友吧！', '', 2800)
+        }
+      })
+      this.drawPillText(cx + 18 + halfW + 10, dBtnY, halfW, 46, '回主页', '#F1F5F9', '#5D4037', 15.5)
+      this.addHit('daily_win_home', cx + 18 + halfW + 10, dBtnY, halfW, 46, () => {
+        victoryBoardWave.reset()
+        wechatAd.tryShowInterstitialOnTransition(this.level?.id || this.player.data.currentLevel)
+        this.scene = 'home'
+        this.modal = ''
+        healingAudio.playBgm('home')
+      })
     } else if (this.modal === 'win') {
       // 1. Slow rotating soft golden sunbeams behind enlarged 148x148 hero pet (shifted down +20px for speech bubble clearance)
       const petCy = cy + 170

@@ -42,7 +42,7 @@ const STORAGE_KEY = 'maomao_player_v1'
 const TUTORIAL_DONE_KEY = 'maomao_tutorial_done'
 const LEGACY_PET_MAP: Record<string, string> = { dog: 'shiba', rabbit: 'bunny' }
 
-export const CURRENT_LEVELS_VERSION = '3.0.0'
+export const CURRENT_LEVELS_VERSION = '3.1.0'
 
 export interface SavedRun {
   levelId: number
