@@ -89,6 +89,10 @@ import {
   drawDailyLeaderboardCard,
   getTodayDateKey
 } from '@/modules/dailyChallengeV150'
+import {
+  drawDailyChallengeEntryModal,
+  DAILY_SETTLEMENT_DOUBLE_BTN_TEXT
+} from '@/modules/dailyChallengeUiPolish'
 import { drawPolishedHomeTopHud, drawSettingsButton, preloadSettingsIcon } from '@/core/topHudRenderer'
 import { drawPolishedInGameStatusBar } from '@/core/inGameStatusBarRenderer'
 import { drawPolishedSettingsModal } from '@/core/settingsModalRenderer'
@@ -2962,6 +2966,18 @@ export class MaomaoCanvasApp {
       return
     }
 
+    // v1.5.0 Polished Daily Challenge Entry Modal (self-contained backdrop + frosted rounded card)
+    if (this.modal === 'dailyIntro') {
+      const rects = drawDailyChallengeEntryModal(ctx, W, H)
+      this.addHit('daily_go', rects.startBtn.x, rects.startBtn.y, rects.startBtn.w, rects.startBtn.h, () => {
+        this.startLevel(1, true)
+      })
+      this.addHit('daily_close', rects.closeBtn.x, rects.closeBtn.y, rects.closeBtn.w, rects.closeBtn.h, () => {
+        this.modal = ''
+      })
+      return
+    }
+
     // v1.3.1 Polished Settings & Pause Modal (self-contained backdrop + card)
     const activeModal: string = this.modal
     if (activeModal === 'settings' || activeModal === 'pause') {
@@ -3105,7 +3121,9 @@ export class MaomaoCanvasApp {
           ? Math.min(
               H - 28,
               this.isDaily
-                ? 540
+                ? isRewardedAdAvailable()
+                  ? 482
+                  : 420
                 : 492 +
                     (this.lastFirstWinToday && !this.claimedFirstWinAd && isRewardedAdAvailable() ? 48 : 0) +
                     (isRewardedAdAvailable() ? 68 : 0)
@@ -3650,15 +3668,6 @@ export class MaomaoCanvasApp {
           this.showToast(res.overflowToast || `签到成功！获得 ${res.label}`, '', 3400)
         }
       })
-    } else if (this.modal === 'dailyIntro') {
-      ctx.font = '900 20px sans-serif'
-      ctx.fillText('每日挑战 · 全服同题', W / 2, cy + 44)
-      ctx.font = '600 13px sans-serif'
-      ctx.fillStyle = '#475569'
-      ctx.fillText('限时 60 秒 · 7×7～8×8 硬核棋盘 · 禁用查找与自动清格', W / 2, cy + 96)
-      ctx.fillText('通关 +150 金币（支持双倍领取）· 免费参与不扣体力', W / 2, cy + 126)
-      this.drawPillText(cx + 24, cy + 196, cw - 48, 48, '立即开始挑战', '#A855F7', '#FFFFFF')
-      this.addHit('daily_go', cx + 24, cy + 196, cw - 48, 48, () => this.startLevel(1, true))
     } else if (this.modal === 'dailyTimeout') {
       const adOk = isRewardedAdAvailable()
       ctx.font = this.fBody(20, 800)
@@ -3785,8 +3794,8 @@ export class MaomaoCanvasApp {
           heroW,
           heroH,
           this.claimed10x
-            ? '已领双倍奖励（+300 币）'
-            : `看视频双倍领取（+${DAILY_CHALLENGE_CONFIG.DOUBLE_REWARD_COINS} 币）`,
+            ? '已领双倍奖励 (+300金币)'
+            : DAILY_SETTLEMENT_DOUBLE_BTN_TEXT,
           this.claimed10x ? '#CBD5E1' : '#FF8A2B',
           '#FFFFFF',
           16
