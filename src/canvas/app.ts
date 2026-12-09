@@ -100,6 +100,10 @@ import {
   drawShareBadgeIcon,
   ASSIST_CONFIG
 } from '@/modules/toolbarDynamicV150'
+import {
+  getUnifiedTimerDisplay,
+  getDailyToolAccess
+} from '@/modules/dailyChallengeFixesV150'
 import { drawPolishedHomeTopHud, drawSettingsButton, preloadSettingsIcon } from '@/core/topHudRenderer'
 import { drawPolishedInGameStatusBar } from '@/core/inGameStatusBarRenderer'
 import { drawPolishedSettingsModal } from '@/core/settingsModalRenderer'
@@ -1894,21 +1898,21 @@ export class MaomaoCanvasApp {
       const lvW = Math.min(92, Math.max(72, W - 204 - 92))
       this.drawPillText(92, top, lvW, 34, title, 'rgba(255,255,255,0.96)', '#4E342E', 15)
 
-      // Row 2: Polished In-Game Status Bar (v1.3.1: 34px tall hearts / remaining / timer / ? rules)
+      // Row 2: Polished In-Game Status Bar (v1.5.0 unified single timer, zero overlap)
       const subY = top + 42
-      const sec = Math.floor(this.elapsedMs / 1000)
-      let displaySec = sec
-      let dailyUrgent = false
-      if (this.isDaily) {
-        const remainSec = Math.max(0, Math.ceil(this.dailyTimeLimitSec - this.elapsedMs / 1000))
-        displaySec = remainSec
-        dailyUrgent = remainSec <= 15 && remainSec > 0
-        if (remainSec <= 0 && !this.modal && this.engine && !this.engine.isWon()) {
-          this.modal = 'dailyTimeout'
-        }
+      const elapsedSec = Math.floor(this.elapsedMs / 1000)
+      const dailyRemainingSec = this.isDaily
+        ? Math.max(0, this.dailyTimeLimitSec - this.elapsedMs / 1000)
+        : 0
+      if (this.isDaily && dailyRemainingSec <= 0 && !this.modal && this.engine && !this.engine.isWon()) {
+        this.modal = 'dailyTimeout'
       }
-      const m = String(Math.floor(displaySec / 60)).padStart(2, '0')
-      const s = String(displaySec % 60).padStart(2, '0')
+      const timerDisplay = getUnifiedTimerDisplay({
+        isDailyChallenge: this.isDaily,
+        elapsedSec,
+        dailyRemainingSec,
+        nowMs: this.now
+      })
       const remaining = Math.max(0, this.level.size - this.engine.getFoundCount())
       const statusBar = drawPolishedInGameStatusBar(ctx, {
         x: 12,
@@ -1917,21 +1921,11 @@ export class MaomaoCanvasApp {
         lives: this.engine.hearts,
         maxLives: 2,
         remainingPets: remaining,
-        timeText: `${m}:${s}`,
+        timeText: timerDisplay.text,
+        timeColor: timerDisplay.textColor,
+        timePulseScale: timerDisplay.pulseScale,
         petAvatar: this.assets.getThumb(this.player.data.equippedPet) || null
       })
-      if (dailyUrgent) {
-        const pulse = 1 + 0.08 * Math.sin(this.now / 140)
-        ctx.save()
-        ctx.translate(W - 102, subY + 17)
-        ctx.scale(pulse, pulse)
-        ctx.fillStyle = '#DC2626'
-        ctx.font = this.fBody(14, 900)
-        ctx.textAlign = 'center'
-        ctx.textBaseline = 'middle'
-        ctx.fillText(`${m}:${s}`, 0, 0)
-        ctx.restore()
-      }
       this.addHit(
         'top_help',
         statusBar.rulesBtn.x,
@@ -2428,17 +2422,21 @@ export class MaomaoCanvasApp {
       }
     }
 
-    // Left: 💡 思路 (2/2 cap + unlimited ad / 30-coin fallback)
-    const canLogicHint = this.guidedTrialTool === 'logic_hint' || isFeatureUnlocked('logic_hint', maxLv)
+    const dailyToolAccess = getDailyToolAccess(this.isDaily, this.devUnlimitedProps)
+
+    // Left: 💡 思路 (disabled in Daily Challenge unless Dev Mode ON; 2/2 cap + unlimited ad / 30-coin fallback)
+    const canLogicHint = this.isDaily || this.guidedTrialTool === 'logic_hint' || isFeatureUnlocked('logic_hint', maxLv)
     if (canLogicHint) {
-      const logicShowAdBadge = !this.devUnlimitedProps && propInv.logicHints <= 0 && adOk
-      const logicLbl = this.devUnlimitedProps
-        ? '思路(∞)'
-        : propInv.logicHints > 0
-          ? `思路 ${propInv.logicHints}`
-          : adOk
-            ? '思路'
-            : `思路(${LOGIC_HINT_COIN_COST}币)`
+      const logicShowAdBadge = !this.isDaily && !this.devUnlimitedProps && propInv.logicHints <= 0 && adOk
+      const logicLbl = this.isDaily
+        ? dailyToolAccess.hintLabel
+        : this.devUnlimitedProps
+          ? '思路(∞)'
+          : propInv.logicHints > 0
+            ? `思路 ${propInv.logicHints}`
+            : adOk
+              ? '思路'
+              : `思路(${LOGIC_HINT_COIN_COST}币)`
       drawToolPropCard(
         'tool_logic_hint',
         rectHint.x,
@@ -2447,6 +2445,14 @@ export class MaomaoCanvasApp {
         'default',
         () => {
         if (!this.engine || !this.level) return
+        if (this.isDaily) {
+          if (dailyToolAccess.hintDisabled) {
+            this.showToast('每日挑战禁用思路，考验纯逻辑实力哦~')
+            return
+          }
+          runLogicHintNow()
+          return
+        }
         if (this.devUnlimitedProps) {
           runLogicHintNow()
           return
@@ -2468,12 +2474,12 @@ export class MaomaoCanvasApp {
       }, logicShowAdBadge)
     }
 
-    // Middle: 🔍 查找 (disabled in hardcore Daily Challenge; 2/2 cap + unlimited ad / 50-coin fallback)
-    const canFindCat = isFreeStep6 || this.guidedTrialTool === 'find_cat' || isFeatureUnlocked('find_cat', maxLv)
+    // Middle: 🔍 查找 (disabled in Daily Challenge unless Dev Mode ON; 2/2 cap + unlimited ad / 50-coin fallback)
+    const canFindCat = this.isDaily || isFreeStep6 || this.guidedTrialTool === 'find_cat' || isFeatureUnlocked('find_cat', maxLv)
     if (canFindCat) {
       const findShowAdBadge = !this.isDaily && !this.devUnlimitedProps && !isFreeStep6 && propInv.findCats <= 0 && adOk
       const findLbl = this.isDaily
-        ? '挑战禁用'
+        ? dailyToolAccess.findLabel
         : this.devUnlimitedProps
           ? '查找(∞)'
           : isFreeStep6
@@ -2492,7 +2498,11 @@ export class MaomaoCanvasApp {
         () => {
         if (!this.engine) return
         if (this.isDaily) {
-          this.showToast('每日挑战禁用查找，试试用「思路」推导吧~')
+          if (dailyToolAccess.findDisabled) {
+            this.showToast('每日挑战禁用查找，考验纯逻辑实力哦~')
+            return
+          }
+          this.triggerDirectHint()
           return
         }
         if (this.devUnlimitedProps) {

@@ -3,6 +3,8 @@
  * Strictly compliant: NO ctx.roundRect(), NO Canvas Emoji, NO leading '/'.
  */
 
+import { DAILY_ENTRY_RULE_TEXT } from './dailyChallengeFixesV150';
+
 export const DAILY_SETTLEMENT_DOUBLE_BTN_TEXT = '看视频双倍领取 (+300金币)';
 
 export interface Rect {
@@ -120,7 +122,7 @@ export function drawDailyChallengeEntryModal(
   }> = [
     { tag: '限时挑战', text: '60秒倒计时 · 7×7～8×8硬核棋盘' },
     { tag: '高额奖励', text: '通关 ', highlight: '+150金币', suffix: '（双倍+300金币）' },
-    { tag: '挑战规则', text: '免费不扣体力 · 禁用查找与自动清格' },
+    { tag: '挑战规则', text: DAILY_ENTRY_RULE_TEXT },
   ];
 
   const rowX = cardX + 18;

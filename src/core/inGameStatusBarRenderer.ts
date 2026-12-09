@@ -120,6 +120,10 @@ export interface InGameStatusBarOptions {
   remainingPets: number;
   /** 格式化后的时间字符串，如 "00:08" */
   timeText: string;
+  /** 可选：计时器文字颜色（如每日挑战 <=15s 变红） */
+  timeColor?: string;
+  /** 可选：计时器脉冲缩放比例 */
+  timePulseScale?: number;
   /** 可选：玩家当前穿戴萌宠的 _open 图片 */
   petAvatar?: CanvasImageSource | null;
 }
@@ -135,7 +139,7 @@ export function drawPolishedInGameStatusBar(
   ctx: CanvasRenderingContext2D,
   opts: InGameStatusBarOptions
 ): InGameStatusBarHitBoxes {
-  const { x, centerY, width, lives, maxLives, remainingPets, timeText, petAvatar } = opts;
+  const { x, centerY, width, lives, maxLives, remainingPets, timeText, timeColor, timePulseScale = 1, petAvatar } = opts;
   const h = 34;
   const y = centerY - h / 2;
   const gap = 7;
@@ -193,16 +197,22 @@ export function drawPolishedInGameStatusBar(
   ctx.fillStyle = '#d97706';
   ctx.fillText(numText, sx2 + avSz + 5 + preW, centerY + 0.5);
 
-  // 3. 计时器胶囊（高清矢量秒表 + 14.5px 加粗清晰数字）
+  // 3. 计时器胶囊（高清矢量秒表 + 14.5px 加粗清晰数字，仅绘制一次防重叠）
   draw3dStatusPill(ctx, x3, y, wTime, h, '#ffffff', '#f8fafc', '#cbd5e1', 'rgba(148, 163, 184, 0.35)');
   ctx.font = `800 14.5px ${FONT_FAMILY}`;
   const tw = ctx.measureText(timeText).width;
   const sx3 = x3 + (wTime - (16 + 6 + tw)) / 2;
   drawStopwatchVector(ctx, sx3 + 7, centerY, 6.5);
-  ctx.fillStyle = '#334155';
-  ctx.textAlign = 'left';
+  ctx.save();
+  ctx.translate(sx3 + 20 + tw / 2, centerY + 0.5);
+  if (timePulseScale !== 1) {
+    ctx.scale(timePulseScale, timePulseScale);
+  }
+  ctx.fillStyle = timeColor || '#334155';
+  ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(timeText, sx3 + 20, centerY + 0.5);
+  ctx.fillText(timeText, 0, 0);
+  ctx.restore();
 
   // 4. 「? 规则」天蓝 3D 胶囊按钮（清晰醒目 + 宽容 44px 高点击热区）
   draw3dStatusPill(ctx, x4, y, wRule, h, '#f0f9ff', '#e0f2fe', '#bae6fd', 'rgba(56, 189, 248, 0.45)');
