@@ -93,6 +93,13 @@ import {
   drawDailyChallengeEntryModal,
   DAILY_SETTLEMENT_DOUBLE_BTN_TEXT
 } from '@/modules/dailyChallengeUiPolish'
+import { HintDoubleTapHelper } from '@/modules/hintDoubleTapHelper'
+import {
+  computeDynamicToolbarLayout,
+  triggerAssistShare,
+  drawShareBadgeIcon,
+  ASSIST_CONFIG
+} from '@/modules/toolbarDynamicV150'
 import { drawPolishedHomeTopHud, drawSettingsButton, preloadSettingsIcon } from '@/core/topHudRenderer'
 import { drawPolishedInGameStatusBar } from '@/core/inGameStatusBarRenderer'
 import { drawPolishedSettingsModal } from '@/core/settingsModalRenderer'
@@ -322,6 +329,7 @@ export class MaomaoCanvasApp {
   private cellRevealedAt = new Map<string, number>()
   private devTapDetector = new SecretTapDetector(7, 2500)
   private activeLogicHint: SmartLogicHintResult | null = null
+  private hintDoubleTap = new HintDoubleTapHelper()
   private activeUnlockCard: FeatureUnlockDef | null = null
   private guidedTrialTool: 'logic_hint' | 'find_cat' | null = null
 
@@ -573,14 +581,29 @@ export class MaomaoCanvasApp {
       }
     }
 
-    // Block background taps during mandatory FTUE spotlight
-    if (this.guidedTrialTool) return
-
-    // Dismiss active Smart Logic Hint spotlight if tapping outside "快速应用"
+    // Smart Logic Hint active: allow double-tapping highlighted target cells (same action as "快速应用")
     if (this.activeLogicHint) {
+      const hintCell = this.pointToCell(pt)
+      const targetList = (
+        this.activeLogicHint.actionCells.length > 0
+          ? this.activeLogicHint.actionCells
+          : this.activeLogicHint.highlightCells
+      ).map((c) => ({ row: c.r, col: c.c }))
+      if (hintCell && targetList.some((t) => t.row === hintCell[0] && t.col === hintCell[1])) {
+        if (this.hintDoubleTap.onCellTap(hintCell[0], hintCell[1], targetList, this.now)) {
+          this.vibrate('light')
+          this.applyActiveLogicHint()
+        }
+        return
+      }
+      if (this.guidedTrialTool) return
       this.activeLogicHint = null
+      this.hintDoubleTap.reset()
       return
     }
+
+    // Block background taps during mandatory FTUE spotlight
+    if (this.guidedTrialTool) return
 
     const cell = this.pointToCell(pt)
     if (cell) {
@@ -2288,7 +2311,7 @@ export class MaomaoCanvasApp {
       return
     }
     // Bottom 3D Game Tool Prop Dock (.ingame-tool-dock + .tool-prop-card)
-    // v1.5.0: Unified safeAreaBottom layout via computeBottomToolbarLayout() so draw & hit-test share exact coords
+    // v1.5.0 Plan A: Dynamic 4-to-3 toolbar (纹路 · 思路 · 查找 [· 助力]) with unified safeAreaBottom
     const wxSys = typeof (globalThis as any).wx !== 'undefined' && (globalThis as any).wx.getSystemInfoSync
       ? (globalThis as any).wx.getSystemInfoSync()
       : null
@@ -2298,19 +2321,22 @@ export class MaomaoCanvasApp {
         : 0
     const dockW = Math.min(W - 24, 356)
     const dockPadX = Math.max(12, Math.floor((W - dockW) / 2))
-    const dockGap = 12
     const propH = 76
-    const toolbarRects = computeBottomToolbarLayout({
+    const toolbarRects = computeDynamicToolbarLayout({
       screenW: W,
       screenH: H,
       safeAreaBottom,
+      level: this.level.id,
+      isDailyChallenge: this.isDaily,
       barHeight: propH,
-      horizontalPadding: dockPadX,
-      gap: dockGap
+      horizontalPadding: dockPadX
     })
-    const dockX = toolbarRects[0].x
-    const tbW = toolbarRects[0].w
-    const propY = toolbarRects[0].y
+    const rectPattern = toolbarRects.find((r) => r.id === 'pattern')!
+    const rectHint = toolbarRects.find((r) => r.id === 'hint')!
+    const rectFind = toolbarRects.find((r) => r.id === 'find')!
+    const rectAssist = toolbarRects.find((r) => r.id === 'assist')
+    const tbW = rectPattern.w
+    const propY = rectPattern.y
 
     const drawToolPropCard = (
       id: string,
@@ -2415,7 +2441,7 @@ export class MaomaoCanvasApp {
             : `思路(${LOGIC_HINT_COIN_COST}币)`
       drawToolPropCard(
         'tool_logic_hint',
-        dockX,
+        rectHint.x,
         'icon_tool_hint',
         logicLbl,
         'default',
@@ -2459,7 +2485,7 @@ export class MaomaoCanvasApp {
                 : `查找(${FIND_CAT_COIN_COST}币)`
       drawToolPropCard(
         'tool_hint',
-        dockX + tbW + dockGap,
+        rectFind.x,
         'magnifier',
         findLbl,
         this.isDaily ? 'default' : 'hint',
@@ -2498,12 +2524,12 @@ export class MaomaoCanvasApp {
       }, findShowAdBadge)
     }
 
-    // Right: 🌿 纹路 (progressive unlock Lv 12+)
-    if (isFeatureUnlocked('colorblind_tex', maxLv)) {
+    // Leftmost: 纹路 (fixed slot 0: pattern -> hint -> find [-> assist])
+    {
       const cbOn = this.player.data.colorblind
       drawToolPropCard(
         'tool_cb',
-        dockX + (tbW + dockGap) * 2,
+        rectPattern.x,
         'icon_tool_colorblind',
         cbOn ? '纹路：开' : '纹路：关',
         cbOn ? 'active' : 'default',
@@ -2516,10 +2542,31 @@ export class MaomaoCanvasApp {
       )
     }
 
+    // 4th slot (dynamic): 助力 (mainline >= 10, not daily, unused today)
+    if (rectAssist) {
+      drawToolPropCard(
+        'tool_assist',
+        rectAssist.x,
+        'magnifier',
+        ASSIST_CONFIG.BUTTON_LABEL,
+        'active',
+        () => {
+          if (!this.engine || !this.level) return
+          triggerAssistShare({
+            shareImageUrl: 'assets/ui/share_cover_1.png',
+            onSuccess: () => {
+              this.triggerDirectHint()
+            }
+          })
+        }
+      )
+      drawShareBadgeIcon(ctx, rectAssist.x + rectAssist.w - 14, rectAssist.y + 14, 9)
+    }
+
     // Mandatory FTUE Spotlight Mask for Lv 3 (💡 思路) & Lv 5 (🔍 查找)
     if (this.guidedTrialTool && !this.modal && !this.activeLogicHint) {
       const isLogic = this.guidedTrialTool === 'logic_hint'
-      const bx = isLogic ? dockX : dockX + tbW + dockGap
+      const bx = isLogic ? rectHint.x : rectFind.x
       const targetX = bx + tbW / 2
       // 1. Full-screen dark spotlight mask with evenodd cutout ONLY over the target tool card
       ctx.save()
@@ -2676,26 +2723,31 @@ export class MaomaoCanvasApp {
       ctx.font = this.fBody(17, 900)
       ctx.fillText('快速应用', W / 2, apY + apH / 2)
       this.addHit('smart_hint_apply', apX, apY, apW, apH + 5, () => {
-        const curHint = this.activeLogicHint
-        this.activeLogicHint = null
-        if (this.guidedTrialTool === 'logic_hint') {
-          markGuidedTrialDone('logic_hint')
-          this.guidedTrialTool = null
-        }
-        if (!curHint || !this.engine) return
-        if (curHint.actionType === 'mark_x') {
-          curHint.actionCells.forEach((pt, idx) => {
-            this.applyCellX(pt.r, pt.c, true, idx === 0, false)
-          })
-        } else if (curHint.actionType === 'clear_wrong_x') {
-          curHint.actionCells.forEach((pt, idx) => {
-            this.applyCellX(pt.r, pt.c, false, idx === 0, false)
-          })
-        } else if (curHint.actionType === 'place_cat') {
-          curHint.actionCells.forEach((pt) => {
-            this.applyReveal(pt.r, pt.c)
-          })
-        }
+        this.applyActiveLogicHint()
+      })
+    }
+  }
+
+  private applyActiveLogicHint() {
+    const curHint = this.activeLogicHint
+    this.activeLogicHint = null
+    this.hintDoubleTap.reset()
+    if (this.guidedTrialTool === 'logic_hint') {
+      markGuidedTrialDone('logic_hint')
+      this.guidedTrialTool = null
+    }
+    if (!curHint || !this.engine) return
+    if (curHint.actionType === 'mark_x') {
+      curHint.actionCells.forEach((pt, idx) => {
+        this.applyCellX(pt.r, pt.c, true, idx === 0, false)
+      })
+    } else if (curHint.actionType === 'clear_wrong_x') {
+      curHint.actionCells.forEach((pt, idx) => {
+        this.applyCellX(pt.r, pt.c, false, idx === 0, false)
+      })
+    } else if (curHint.actionType === 'place_cat') {
+      curHint.actionCells.forEach((pt) => {
+        this.applyReveal(pt.r, pt.c)
       })
     }
   }
