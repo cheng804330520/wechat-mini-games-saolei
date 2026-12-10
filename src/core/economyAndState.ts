@@ -43,18 +43,21 @@ export function chargeStaminaIfNewRun(profile: EconomyProfile, levelId: number):
 /** 4. 通关结算：真实推进 5 关宝箱（满5立刻发 🪙+30 & 💡+1 并归0）+ 3连胜送⚡+2 */
 export function settleLevelVictory(profile: EconomyProfile): {
   baseCoins: number;
+  chestCoins: number;
   chestOpened: boolean;
   chestDisplay: string; // e.g. "1/5" .. "5/5"
+  isStreakBonus: boolean;
   streakBonusStamina: number;
 } {
   profile.chargedLevelId = null; // 本关已结清
   const baseCoins = 5;
   applyCoinDelta(profile, baseCoins);
 
-  // 3连胜回血
+  // 3连胜回血（满体力时同样视为达成3连胜）
   profile.winStreak += 1;
+  const isStreakBonus = profile.winStreak % 3 === 0;
   let streakBonusStamina = 0;
-  if (profile.winStreak % 3 === 0) {
+  if (isStreakBonus) {
     const res = applyStaminaDelta(profile, 2);
     streakBonusStamina = res.changed;
   }
@@ -62,18 +65,22 @@ export function settleLevelVictory(profile: EconomyProfile): {
   // 5关宝箱真实记账（严禁写死5/5！）
   profile.chestProgress += 1;
   let chestOpened = false;
+  let chestCoins = 0;
   const displayCount = profile.chestProgress;
   if (profile.chestProgress >= CHEST_TARGET) {
     chestOpened = true;
-    applyCoinDelta(profile, 30);
+    chestCoins = 30;
+    applyCoinDelta(profile, chestCoins);
     profile.hints += 1;
     profile.chestProgress = 0; // 发完奖立刻归零，下一关从 1/5 重新累计
   }
 
   return {
     baseCoins,
+    chestCoins,
     chestOpened,
     chestDisplay: `${displayCount}/${CHEST_TARGET}`,
+    isStreakBonus,
     streakBonusStamina,
   };
 }

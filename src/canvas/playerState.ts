@@ -270,7 +270,8 @@ export class PlayerState {
   }
 
   saveRunProgress(run: SavedRun | null) {
-    this.data.savedRun = run
+    // 禁止将 0 红心失败残局写入存档，防止主页“继续”恢复死局
+    this.data.savedRun = run && run.hearts > 0 ? run : null
     this.save()
   }
 
@@ -305,6 +306,7 @@ export class PlayerState {
 
   onWin(levelId: number, isDaily: boolean, sec: number) {
     const firstWinToday = this.consumeDailyFirstWin()
+    const firstWinCoins = firstWinToday ? DAILY_FIRST_WIN_REWARD.coins : 0
     if (isDaily) {
       const k = getTodayKey()
       if (this.data.dailyRecords[k] === undefined || sec < this.data.dailyRecords[k]) {
@@ -313,8 +315,13 @@ export class PlayerState {
       this.addCoins(5)
       return {
         baseCoins: 5,
+        firstWinCoins,
+        chestCoins: 0,
+        streakCoins: 0,
+        totalCoins: 5 + firstWinCoins,
         chestOpened: false,
         chestDisplay: `${this.data.chestProgress}/5`,
+        isStreakBonus: false,
         streakBonusStamina: 0,
         overflowToast: null as string | null,
         firstWinToday
@@ -337,12 +344,22 @@ export class PlayerState {
       grantPropsWithCap({ logicHints: chest.logicHints, findCats: chest.findCats })
       overflowToast = `5关宝箱已开启！获得 ${chest.label}！`
     }
-    if (res.streakBonusStamina > 0) {
-      applyCoinDelta(this.data, STREAK_3_REWARD.coins)
+    let streakCoins = 0
+    if (res.isStreakBonus) {
+      streakCoins = STREAK_3_REWARD.coins
+      applyCoinDelta(this.data, streakCoins)
       grantPropsWithCap({ logicHints: STREAK_3_REWARD.logicHints })
     }
+    const totalCoins = res.baseCoins + firstWinCoins + res.chestCoins + streakCoins
     this.save()
-    return { ...res, overflowToast, firstWinToday }
+    return {
+      ...res,
+      firstWinCoins,
+      streakCoins,
+      totalCoins,
+      overflowToast,
+      firstWinToday
+    }
   }
 
   buyOrEquipPet(id: string, price: number): boolean {

@@ -140,42 +140,67 @@ export function drawDailyChallengeEntryModal(
     ctx.stroke();
 
     const midY = curY + rowH / 2 + 0.5;
-    // Left tag pill
-    const tagW = 64;
+    // Left tag pill (slightly tightened to leave generous right padding on 375px screens)
+    const tagX = rowX + 8;
+    const tagW = 58;
     const tagH = 24;
-    traceRoundedRect(ctx, rowX + 10, curY + (rowH - tagH) / 2, tagW, tagH, 8);
+    traceRoundedRect(ctx, tagX, curY + (rowH - tagH) / 2, tagW, tagH, 8);
     ctx.fillStyle = '#FFE5CE';
     ctx.fill();
 
     ctx.fillStyle = '#8C4A1C';
-    ctx.font = 'bold 12px sans-serif';
+    ctx.font = 'bold 11.5px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(row.tag, rowX + 10 + tagW / 2, midY);
+    ctx.fillText(row.tag, tagX + tagW / 2, midY);
 
-    // Right description text
-    const textX = rowX + 10 + tagW + 10;
+    // Right description text with auto-fit width protection (prevents right-edge clipping)
+    const textX = tagX + tagW + 8;
+    const maxTextW = Math.max(120, rowX + rowW - 10 - textX);
     ctx.textAlign = 'left';
     if (row.highlight) {
-      ctx.font = '12.5px sans-serif';
+      let bodySz = 12.5;
+      let hiSz = 13;
+      let sufSz = 12;
+      const measureTotal = () => {
+        ctx.font = `${bodySz}px sans-serif`;
+        const a = ctx.measureText(row.text).width;
+        ctx.font = `bold ${hiSz}px sans-serif`;
+        const b = ctx.measureText(row.highlight!).width;
+        ctx.font = `${sufSz}px sans-serif`;
+        const c = row.suffix ? ctx.measureText(row.suffix).width : 0;
+        return { a, b, c, total: a + b + c };
+      };
+      let m = measureTotal();
+      if (m.total > maxTextW) {
+        const ratio = Math.max(0.84, maxTextW / m.total);
+        bodySz = Number((bodySz * ratio).toFixed(1));
+        hiSz = Number((hiSz * ratio).toFixed(1));
+        sufSz = Number((sufSz * ratio).toFixed(1));
+        m = measureTotal();
+      }
+      ctx.font = `${bodySz}px sans-serif`;
       ctx.fillStyle = '#5A3E2B';
       ctx.fillText(row.text, textX, midY);
-      const w1 = ctx.measureText(row.text).width;
 
-      ctx.font = 'bold 13px sans-serif';
+      ctx.font = `bold ${hiSz}px sans-serif`;
       ctx.fillStyle = '#D95D24';
-      ctx.fillText(row.highlight, textX + w1, midY);
-      const w2 = ctx.measureText(row.highlight).width;
+      ctx.fillText(row.highlight, textX + m.a, midY);
 
       if (row.suffix) {
-        ctx.font = '12px sans-serif';
+        ctx.font = `${sufSz}px sans-serif`;
         ctx.fillStyle = '#7A5B47';
-        ctx.fillText(row.suffix, textX + w1 + w2, midY);
+        ctx.fillText(row.suffix, textX + m.a + m.b, midY, Math.max(40, maxTextW - m.a - m.b));
       }
     } else {
-      ctx.font = '12.5px sans-serif';
+      let fontSize = 12.5;
+      ctx.font = `${fontSize}px sans-serif`;
+      while (fontSize > 10.5 && ctx.measureText(row.text).width > maxTextW) {
+        fontSize = Number((fontSize - 0.5).toFixed(1));
+        ctx.font = `${fontSize}px sans-serif`;
+      }
       ctx.fillStyle = '#5A3E2B';
-      ctx.fillText(row.text, textX, midY);
+      ctx.fillText(row.text, textX, midY, maxTextW);
     }
 
     curY += rowH + rowGap;

@@ -255,6 +255,19 @@ export class MaomaoCanvasApp {
   private lastChestDisplay = '0/5'
   private lastFirstWinToday = false
   private claimedFirstWinAd = false
+  private didReviveInRun = false
+  private lastWinSummary: {
+    elapsedSec: number
+    mistakes: number
+    stars: 1 | 2 | 3
+    score: number
+    baseCoins: number
+    firstWinCoins: number
+    chestCoins: number
+    streakCoins: number
+    totalCoins: number
+    extraAdCoins: number
+  } | null = null
   private isReplayOnboarding = false
   private adOverlayText = ''
   private cellBounce = new Map<string, { kind: 'tap' | 'reveal'; start: number }>()
@@ -800,6 +813,10 @@ export class MaomaoCanvasApp {
 
   private persistRunIfMain() {
     if (!this.isDaily && this.level && this.engine && !this.engine.isWon()) {
+      if (this.engine.hearts <= 0) {
+        this.player.saveRunProgress(null)
+        return
+      }
       this.player.saveRunProgress({
         levelId: this.level.id,
         board: this.engine.cloneBoard(),
@@ -985,6 +1002,24 @@ export class MaomaoCanvasApp {
             this.lastChestDisplay = settle.chestDisplay
             this.lastFirstWinToday = settle.firstWinToday
             this.claimedFirstWinAd = false
+            const maxH = this.engine?.maxHearts ?? 2
+            const curH = this.engine?.hearts ?? maxH
+            const mistakes = Math.max(0, maxH - curH)
+            const stars: 1 | 2 | 3 = this.didReviveInRun ? 1 : mistakes === 0 ? 3 : mistakes === 1 ? 2 : 1
+            const boardSize = this.level?.size || 5
+            const score = Math.max(100, boardSize * 200 + stars * 100 - Math.min(300, wonElapsedSec * 2))
+            this.lastWinSummary = {
+              elapsedSec: wonElapsedSec,
+              mistakes,
+              stars,
+              score,
+              baseCoins: settle.baseCoins,
+              firstWinCoins: settle.firstWinCoins,
+              chestCoins: settle.chestCoins,
+              streakCoins: settle.streakCoins,
+              totalCoins: settle.totalCoins,
+              extraAdCoins: 0
+            }
             if (settle.overflowToast) {
               this.showToast(settle.overflowToast, '', 3600)
             } else if (settle.firstWinToday) {
@@ -993,8 +1028,8 @@ export class MaomaoCanvasApp {
             } else if (settle.chestOpened) {
               this.spawnFlyCoins(this.p.width / 2, this.p.height * 0.45, 12)
               this.showToast('5关宝箱已开启！+30金币 +1提示 已到账！', '', 3500)
-            } else if (settle.streakBonusStamina > 0) {
-              this.showToast(`3连胜达成！体力 +${settle.streakBonusStamina} 已到账！`)
+            } else if (settle.isStreakBonus) {
+              this.showToast(`3连胜达成！+${settle.streakCoins} 金币 +1 思路已到账！`, '', 3200)
             }
           },
           onShowGreatBanner: () => {
@@ -1079,13 +1114,19 @@ export class MaomaoCanvasApp {
     this.comboBadgeCount = 0
     this.comboBadgeUntil = 0
     floatingText.clearAll()
-    const saved = !daily && !forceReset ? this.player.data.savedRun : null
-    const resuming = !!(saved && saved.levelId === lvId && saved.levelsVersion === CURRENT_LEVELS_VERSION)
+    const rawSaved = !daily && !forceReset ? this.player.data.savedRun : null
+    if (rawSaved && rawSaved.hearts <= 0) {
+      this.player.saveRunProgress(null)
+    }
+    const saved = rawSaved && rawSaved.hearts > 0 ? rawSaved : null
+    const resuming = !!(saved && saved.levelId === lvId && saved.levelsVersion === CURRENT_LEVELS_VERSION && saved.hearts > 0)
 
     if (forceReset && !daily) {
       this.player.data.chargedLevelId = null
       this.player.saveRunProgress(null)
     }
+    this.didReviveInRun = false
+    this.lastWinSummary = null
 
     if (!daily && !resuming && !freeRestart && !this.player.chargeForLevel(lvId)) {
       this.pendingNextLevel = lvId
@@ -1834,7 +1875,13 @@ export class MaomaoCanvasApp {
     const btnH = 58
     const bx = (W - btnW) / 2
     const by = cy + 106
-    const hasSaved = this.player.data.savedRun?.levelId === this.player.data.currentLevel
+    const sr = this.player.data.savedRun
+    const hasSaved = !!(
+      sr &&
+      sr.levelId === this.player.data.currentLevel &&
+      sr.levelsVersion === CURRENT_LEVELS_VERSION &&
+      sr.hearts > 0
+    )
     drawHomeCtaButton(ctx, {
       cx: W / 2,
       cy: by + btnH / 2,
@@ -3223,9 +3270,9 @@ export class MaomaoCanvasApp {
                 ? isRewardedAdAvailable()
                   ? 482
                   : 420
-                : 492 +
-                    (this.lastFirstWinToday && !this.claimedFirstWinAd && isRewardedAdAvailable() ? 48 : 0) +
-                    (isRewardedAdAvailable() ? 68 : 0)
+                : 482 +
+                    (this.lastFirstWinToday && !this.claimedFirstWinAd && isRewardedAdAvailable() ? 44 : 0) +
+                    (isRewardedAdAvailable() ? 64 : 0)
             )
           : this.modal === 'desktopReward' || this.modal === 'guide'
             ? 404
@@ -3249,7 +3296,8 @@ export class MaomaoCanvasApp {
       this.addHit('modal_close', cx + cw - 44, cy + 4, 40, 40, () => {
         if (this.modal === 'revive') {
           this.player.data.winStreak = 0
-          this.player.save()
+          this.player.data.chargedLevelId = null
+          this.player.saveRunProgress(null)
           this.scene = 'home'
           healingAudio.playBgm('home')
         }
@@ -3930,8 +3978,8 @@ export class MaomaoCanvasApp {
         healingAudio.playBgm('home')
       })
     } else if (this.modal === 'win') {
-      // 1. Slow rotating soft golden sunbeams behind enlarged 148x148 hero pet (shifted down +20px for speech bubble clearance)
-      const petCy = cy + 170
+      // 1. Slow rotating soft golden sunbeams behind hero pet (compact 130x130 for transparent stats & coin breakdown)
+      const petCy = cy + 144
       ctx.save()
       ctx.translate(W / 2, petCy)
       ctx.rotate(this.now / 2600)
@@ -3940,8 +3988,8 @@ export class MaomaoCanvasApp {
         ctx.fillStyle = 'rgba(255, 224, 46, 0.22)'
         ctx.beginPath()
         ctx.moveTo(0, 0)
-        ctx.lineTo(-13, -86)
-        ctx.lineTo(13, -86)
+        ctx.lineTo(-12, -78)
+        ctx.lineTo(12, -78)
         ctx.closePath()
         ctx.fill()
       }
@@ -3967,7 +4015,7 @@ export class MaomaoCanvasApp {
       ctx.fillStyle = '#FFFFFF'
       ctx.fillText('获得胜利', W / 2, ribY + 18)
 
-      // 2. Enlarged central hero pet (148x148) with rarity 60FPS dynamic victory celebration (2.4s open <-> smile/special loop)
+      // 2. Central hero pet (130x130) with rarity 60FPS dynamic victory celebration
       const winPetId = this.player.data.equippedPet
       const winPetRarity = (SKINS_BY_ID[winPetId]?.rarity || 'R') as PetRarity
       this.victoryPetAnim.renderPortrait(
@@ -3976,11 +4024,11 @@ export class MaomaoCanvasApp {
         winPetRarity,
         W / 2,
         petCy,
-        148,
+        130,
         this.now,
         'victory'
       )
-      this.addHit('win_pet_poke', W / 2 - 74, petCy - 74, 148, 148, () => {
+      this.addHit('win_pet_poke', W / 2 - 65, petCy - 65, 130, 130, () => {
         this.victoryPetAnim.triggerPoke(W / 2, petCy, winPetRarity)
         if (!healingAudio.playOrganicSfx('poke_pet')) {
           healingAudio.playSfx('click')
@@ -3990,28 +4038,113 @@ export class MaomaoCanvasApp {
       })
       if (this.victoryQuote) {
         const qPop = Math.min(1, Math.max(0, (this.now - this.victoryOpenTs) / 360))
-        drawVictoryPetSpeechBubble(ctx, W / 2, petCy - 60, this.victoryQuote, qPop, ribY + 36 + 8)
+        drawVictoryPetSpeechBubble(ctx, W / 2, petCy - 54, this.victoryQuote, qPop, ribY + 36 + 6)
       }
 
-      // 3. Title (24px bold, 16px clear gap below pet) + standalone light-green stamina refund pill (8px below)
-      ctx.font = this.fDisp(24, 900)
+      // 3. Title + Transparent Stats Row (vector 1~3 stars + elapsed time + score + stamina refund)
+      ctx.font = this.fDisp(22, 900)
       ctx.fillStyle = '#3E2723'
       ctx.textAlign = 'center'
-      ctx.fillText(`第 ${this.level?.id} 关 通关！`, W / 2, cy + 246)
-      this.drawPillText(W / 2 - 78, cy + 266, 156, 26, '   已返还 2 体力', '#DCFCE7', '#15803D', 12.5)
-      drawUiIcon(ctx, 'energy', W / 2 - 48, cy + 279, 17)
+      ctx.fillText(`第 ${this.level?.id} 关 通关！`, W / 2, cy + 216)
 
-      // 4. Compact streak bar (14px above & below)
+      const sum = this.lastWinSummary
+      const secVal = sum ? sum.elapsedSec : Math.floor(this.elapsedMs / 1000)
+      const timeLabel = `${String(Math.floor(secVal / 60)).padStart(2, '0')}:${String(secVal % 60).padStart(2, '0')}`
+      const starsCount = sum ? sum.stars : 3
+      const scoreVal = sum ? sum.score : 1000
+
+      const statX = cx + 18
+      const statY = cy + 232
+      const statW = cw - 36
+      const statH = 28
+      this.roundRect(statX, statY, statW, statH, 14)
+      ctx.fillStyle = '#F0FDF4'
+      ctx.fill()
+      ctx.strokeStyle = '#BBF7D0'
+      ctx.lineWidth = 1.2
+      ctx.stroke()
+
+      // Left: 3 crisp vector stars (zero Emoji)
+      const drawTinyStar = (sx: number, sy: number, rOut: number, filled: boolean) => {
+        ctx.save()
+        ctx.beginPath()
+        for (let k = 0; k < 10; k++) {
+          const ang = -Math.PI / 2 + (k * Math.PI) / 5
+          const rr = k % 2 === 0 ? rOut : rOut * 0.46
+          const px = sx + Math.cos(ang) * rr
+          const py = sy + Math.sin(ang) * rr
+          if (k === 0) ctx.moveTo(px, py)
+          else ctx.lineTo(px, py)
+        }
+        ctx.closePath()
+        ctx.fillStyle = filled ? '#F59E0B' : '#CBD5E1'
+        ctx.fill()
+        ctx.restore()
+      }
+      const starStartX = statX + 18
+      const starMidY = statY + statH / 2
+      for (let st = 0; st < 3; st++) {
+        drawTinyStar(starStartX + st * 15, starMidY, 6.5, st < starsCount)
+      }
+      ctx.font = this.fBody(12, 800)
+      ctx.fillStyle = '#166534'
+      ctx.textAlign = 'left'
+      ctx.fillText(`用时 ${timeLabel} · ${scoreVal}分`, statX + 60, starMidY)
+      ctx.textAlign = 'right'
+      ctx.fillStyle = '#15803D'
+      ctx.fillText('返体力 +2', statX + statW - 12, starMidY)
+      ctx.textAlign = 'center'
+
+      // 4. Compact streak bar
       const curStreak = this.player.data.winStreak
       const bestStreak = Math.max(curStreak, this.player.data.bestStreak || 0)
-      this.drawPillText(cx + 24, cy + 306, cw - 48, 30, `   连胜 ${curStreak}  ｜  最高 ${bestStreak}`, '#FEF3C7', '#B45309', 13.5)
-      drawUiIcon(ctx, 'streak', W / 2 - 64, cy + 321, 18)
+      this.drawPillText(cx + 20, cy + 266, cw - 40, 26, `   连胜 ${curStreak}  ｜  最高 ${bestStreak}`, '#FEF3C7', '#B45309', 13)
+      drawUiIcon(ctx, 'streak', W / 2 - 60, cy + 279, 16)
 
-      // 5. Next Pet Milestone Bar (Lv < 100) OR Standalone Treasure Chest Card (after all 4 milestones claimed)
+      // 4b. Transparent Coin Reward Breakdown Card (shows exact credited coins & itemized sources)
+      const bkX = cx + 20
+      const bkY = cy + 298
+      const bkW = cw - 40
+      const bkH = 44
+      this.roundRect(bkX, bkY, bkW, bkH, 12)
+      ctx.fillStyle = '#FFFBEB'
+      ctx.fill()
+      ctx.strokeStyle = '#FDE68A'
+      ctx.lineWidth = 1.4
+      ctx.stroke()
+
+      const creditedTotal = (sum?.totalCoins ?? 5) + (sum?.extraAdCoins ?? 0)
+      const parts: string[] = [`基础 +${sum?.baseCoins ?? 5}`]
+      if (sum && sum.firstWinCoins > 0) parts.push(`首胜 +${sum.firstWinCoins}`)
+      if (sum && sum.chestCoins > 0) parts.push(`宝箱 +${sum.chestCoins}`)
+      if (sum && sum.streakCoins > 0) parts.push(`3连胜 +${sum.streakCoins}`)
+      if (sum && sum.extraAdCoins > 0) parts.push(`视频 +${sum.extraAdCoins}`)
+      const detailLine =
+        parts.length === 1 && isRewardedAdAvailable()
+          ? '基础通关 +5（看下方视频可额外领 10 倍）'
+          : parts.join(' · ')
+
+      drawUiIcon(ctx, 'coin', bkX + 18, bkY + 14, 15)
+      ctx.font = this.fBody(12.5, 800)
+      ctx.fillStyle = '#78350F'
+      ctx.textAlign = 'left'
+      ctx.fillText('本关已到账金币', bkX + 30, bkY + 14)
+      ctx.font = this.fDisp(14, 900)
+      ctx.fillStyle = '#D97706'
+      ctx.textAlign = 'right'
+      ctx.fillText(`+${creditedTotal} 金币`, bkX + bkW - 12, bkY + 14)
+
+      ctx.font = this.fBody(11, 700)
+      ctx.fillStyle = '#92400E'
+      ctx.textAlign = 'left'
+      ctx.fillText(detailLine, bkX + 12, bkY + 33, bkW - 24)
+      ctx.textAlign = 'center'
+
+      // 5. Next Pet Milestone Bar (Lv < 100) OR Standalone Treasure Chest Card
       const chCardX = cx + 20
-      const chCardY = cy + 350
+      const chCardY = cy + 348
       const chCardW = cw - 40
-      const chCardH = 54
+      const chCardH = 52
       const nextMilestone = getNextPetMilestone(
         this.player.data.clearedCount,
         this.player.data.claimedMilestones || []
@@ -4072,18 +4205,19 @@ export class MaomaoCanvasApp {
       }
 
       // 6. Optional daily first-win bonus banner (only when ad available)
-      let btnY = cy + 418
+      let btnY = cy + 408
       if (this.lastFirstWinToday && !this.claimedFirstWinAd && isRewardedAdAvailable()) {
-        this.drawPillText(cx + 20, btnY, cw - 40, 36, '今日首胜 +60· 看视频再领 +60', '#FEF3C7', '#B45309', 14)
+        this.drawPillText(cx + 20, btnY, cw - 40, 36, '今日首胜已领 +60 · 看视频再领 +60', '#FEF3C7', '#B45309', 13.5)
         this.addHit('win_first_ad', cx + 20, btnY, cw - 40, 36, () => {
           this.runRewardedAd('first_win_double', () => {
             this.claimedFirstWinAd = true
             this.player.addCoins(DAILY_FIRST_WIN_COINS)
+            if (this.lastWinSummary) this.lastWinSummary.extraAdCoins += DAILY_FIRST_WIN_COINS
             this.spawnFlyCoins(W / 2, btnY + 18, 8)
             this.showToast(`今日首胜翻倍 +${DAILY_FIRST_WIN_COINS} 金币已到账！`, '', 3000)
           })
         })
-        btnY += 48
+        btnY += 44
       }
 
       // 6b. Right-edge vertical "分享好友" tab (.victory-share-tab)
@@ -4196,11 +4330,11 @@ export class MaomaoCanvasApp {
         }
       })
 
-      // 8. Bottom full-width Hero Button: "🎬 10 倍奖励" (HIDDEN in WeChat review build when REWARDED_AD_UNIT_ID is empty)
+      // 8. Bottom full-width Hero Button: "10 倍奖励" (HIDDEN in WeChat review build when REWARDED_AD_UNIT_ID is empty)
       if (isRewardedAdAvailable()) {
-        const heroY = btnY + 62
+        const heroY = btnY + 58
         const heroW = cw - 40
-        const heroH = 56
+        const heroH = 52
         const heroPulse = this.claimed10x ? 1 : 1 + 0.018 * ((Math.sin(this.now / 350) + 1) / 2)
         ctx.save()
         ctx.translate(W / 2, heroY + heroH / 2)
@@ -4223,9 +4357,9 @@ export class MaomaoCanvasApp {
         ctx.lineWidth = 3
         ctx.stroke()
         ctx.fillStyle = '#FFFFFF'
-        ctx.font = this.fDisp(19, 900)
+        ctx.font = this.fDisp(16.5, 900)
         ctx.textAlign = 'center'
-        ctx.fillText(this.claimed10x ? '已领 10 倍奖励' : '10 倍奖励  +50', 0, 1)
+        ctx.fillText(this.claimed10x ? '已额外领取 +50 金币' : '看视频领 10 倍奖励（额外 +50）', 0, 1)
         ctx.restore()
         this.addHit('win_10x', cx + 20, heroY, heroW, heroH + 6, () => {
           if (this.claimed10x) return
@@ -4233,6 +4367,7 @@ export class MaomaoCanvasApp {
           this.runRewardedAd('victory_10x', () => {
             this.claimed10x = true
             this.player.addCoins(50)
+            if (this.lastWinSummary) this.lastWinSummary.extraAdCoins += 50
             this.spawnFlyCoins(W / 2, heroY + 18, 10)
             this.showToast('10 倍奖励 +50 金币已到账！', '', 2800)
             setTimeout(() => {
@@ -4264,6 +4399,8 @@ export class MaomaoCanvasApp {
         this.addHit('revive_ad', cx + 24, cy + 116, cw - 48, 46, () => {
           this.runRewardedAd('revive', () => {
             this.engine?.revive()
+            this.didReviveInRun = true
+            this.persistRunIfMain()
             this.modal = ''
             this.showToast('已满血复活，继续冲关！')
           })
@@ -4279,7 +4416,8 @@ export class MaomaoCanvasApp {
       this.drawPillText(cx + 24, rY + 56, cw - 48, 42, '回主页', '#F1F5F9', '#5D4037', 15)
       this.addHit('revive_home', cx + 24, rY + 56, cw - 48, 42, () => {
         this.player.data.winStreak = 0
-        this.player.save()
+        this.player.data.chargedLevelId = null
+        this.player.saveRunProgress(null)
         this.scene = 'home'
         this.modal = ''
         healingAudio.playBgm('home')

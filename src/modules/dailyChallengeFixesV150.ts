@@ -96,4 +96,4 @@ export function getDailyToolAccess(
 }
 
 /** Updated rule text for the 3rd info row in Daily Challenge Entry Modal. */
-export const DAILY_ENTRY_RULE_TEXT = '免费不扣体力 · 禁用思路、查找与自动清格';
+export const DAILY_ENTRY_RULE_TEXT = '免体力 · 禁用思路/查找/自动清格';
