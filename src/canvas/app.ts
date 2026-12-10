@@ -1075,7 +1075,9 @@ export class MaomaoCanvasApp {
             this.modal = 'win'
             this.victoryQuote = pickVictoryPetQuote(this.player.data.equippedPet)
             this.victoryOpenTs = this.now
-            branchAnalytics.reportShareExpose(wonLevelId)
+            if (wonIsDaily) {
+              branchAnalytics.reportShareExpose(wonLevelId)
+            }
             branchAnalytics.reportAdExpose('victory_10x')
           },
           isVictoryModalVisible: () => this.modal === 'win'
@@ -3997,8 +3999,8 @@ export class MaomaoCanvasApp {
 
       // Vector crown icon above ribbon (zero-emoji)
       drawVectorSpark(ctx, 'crown', W / 2, cy + 12, 24, 0, 1)
-      // Red-gold ribbon banner (leaves clean room for top-right warm-gold share button)
-      const ribW = Math.min(188, cw - 120)
+      // Red-gold ribbon banner
+      const ribW = 200
       const ribX = W / 2 - ribW / 2
       const ribY = cy + 24
       this.roundRect(ribX, ribY, ribW, 36, 18)
@@ -4219,61 +4221,6 @@ export class MaomaoCanvasApp {
         })
         btnY += 44
       }
-
-      // 6b. Top-right warm cream-gold 3D circular share button (harmonizes with warm jelly victory UI)
-      const shR = 18
-      const shCx = cx + cw - 30
-      const shCy = cy + 38
-      ctx.save()
-      // 3D warm-amber bottom lip
-      ctx.beginPath()
-      ctx.arc(shCx, shCy + 3, shR, 0, Math.PI * 2)
-      ctx.fillStyle = '#E5B769'
-      ctx.fill()
-      // Main cream-gold surface
-      const gSh = ctx.createLinearGradient(shCx, shCy - shR, shCx, shCy + shR)
-      gSh.addColorStop(0, '#FFFBF0')
-      gSh.addColorStop(1, '#FDE6B6')
-      ctx.beginPath()
-      ctx.arc(shCx, shCy, shR, 0, Math.PI * 2)
-      ctx.fillStyle = gSh
-      ctx.fill()
-      ctx.strokeStyle = '#F6CE7E'
-      ctx.lineWidth = 1.8
-      ctx.stroke()
-      // Crisp vector share icon (caramel brown, zero-emoji)
-      const icx = shCx
-      const icy = shCy
-      ctx.strokeStyle = '#9A5518'
-      ctx.lineWidth = 2.1
-      ctx.lineCap = 'round'
-      ctx.lineJoin = 'round'
-      ctx.beginPath()
-      ctx.moveTo(icx - 6, icy + 1)
-      ctx.lineTo(icx - 6, icy + 6)
-      ctx.lineTo(icx + 6, icy + 6)
-      ctx.lineTo(icx + 6, icy + 1)
-      ctx.moveTo(icx, icy + 2)
-      ctx.lineTo(icx, icy - 6)
-      ctx.moveTo(icx - 3.5, icy - 2.5)
-      ctx.lineTo(icx, icy - 6)
-      ctx.lineTo(icx + 3.5, icy - 2.5)
-      ctx.stroke()
-      // Subtle compact label below circle
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      ctx.font = this.fBody(10.5, 800)
-      ctx.fillStyle = '#9A5518'
-      ctx.fillText('分享', shCx, shCy + shR + 10)
-      ctx.restore()
-      this.addHit('win_share', shCx - 22, shCy - 20, 44, 54, () => {
-        const sec = Math.floor(this.elapsedMs / 1000)
-        const timeStr = `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`
-        shareVictoryToFriend(this.level?.id || 1, curStreak, timeStr)
-        if (!this.p.isWechat) {
-          this.showToast('战绩文案已复制，快去分享给好友吧！', '', 2800)
-        }
-      })
 
       // 7. Primary/Secondary bottom buttons: Left "回主页" (36% width, light gray) + Right "下一关" (62% width, 3D green)
       const rowW = cw - 40
