@@ -3978,8 +3978,8 @@ export class MaomaoCanvasApp {
         healingAudio.playBgm('home')
       })
     } else if (this.modal === 'win') {
-      // 1. Slow rotating soft golden sunbeams behind hero pet (compact 130x130 for transparent stats & coin breakdown)
-      const petCy = cy + 144
+      // 1. Slow rotating soft golden sunbeams behind hero pet (122x122 with clean breathing gap below speech bubble)
+      const petCy = cy + 148
       ctx.save()
       ctx.translate(W / 2, petCy)
       ctx.rotate(this.now / 2600)
@@ -3988,8 +3988,8 @@ export class MaomaoCanvasApp {
         ctx.fillStyle = 'rgba(255, 224, 46, 0.22)'
         ctx.beginPath()
         ctx.moveTo(0, 0)
-        ctx.lineTo(-12, -78)
-        ctx.lineTo(12, -78)
+        ctx.lineTo(-11, -74)
+        ctx.lineTo(11, -74)
         ctx.closePath()
         ctx.fill()
       }
@@ -3997,8 +3997,8 @@ export class MaomaoCanvasApp {
 
       // Vector crown icon above ribbon (zero-emoji)
       drawVectorSpark(ctx, 'crown', W / 2, cy + 12, 24, 0, 1)
-      // Red-gold ribbon banner
-      const ribW = 200
+      // Red-gold ribbon banner (leaves clean room for top-right warm-gold share button)
+      const ribW = Math.min(188, cw - 120)
       const ribX = W / 2 - ribW / 2
       const ribY = cy + 24
       this.roundRect(ribX, ribY, ribW, 36, 18)
@@ -4015,7 +4015,7 @@ export class MaomaoCanvasApp {
       ctx.fillStyle = '#FFFFFF'
       ctx.fillText('获得胜利', W / 2, ribY + 18)
 
-      // 2. Central hero pet (130x130) with rarity 60FPS dynamic victory celebration
+      // 2. Central hero pet (122x122) with rarity 60FPS dynamic victory celebration
       const winPetId = this.player.data.equippedPet
       const winPetRarity = (SKINS_BY_ID[winPetId]?.rarity || 'R') as PetRarity
       this.victoryPetAnim.renderPortrait(
@@ -4024,11 +4024,11 @@ export class MaomaoCanvasApp {
         winPetRarity,
         W / 2,
         petCy,
-        130,
+        122,
         this.now,
         'victory'
       )
-      this.addHit('win_pet_poke', W / 2 - 65, petCy - 65, 130, 130, () => {
+      this.addHit('win_pet_poke', W / 2 - 61, petCy - 61, 122, 122, () => {
         this.victoryPetAnim.triggerPoke(W / 2, petCy, winPetRarity)
         if (!healingAudio.playOrganicSfx('poke_pet')) {
           healingAudio.playSfx('click')
@@ -4038,7 +4038,7 @@ export class MaomaoCanvasApp {
       })
       if (this.victoryQuote) {
         const qPop = Math.min(1, Math.max(0, (this.now - this.victoryOpenTs) / 360))
-        drawVictoryPetSpeechBubble(ctx, W / 2, petCy - 54, this.victoryQuote, qPop, ribY + 36 + 6)
+        drawVictoryPetSpeechBubble(ctx, W / 2, petCy - 56, this.victoryQuote, qPop, ribY + 36 + 6)
       }
 
       // 3. Title + Transparent Stats Row (vector 1~3 stars + elapsed time + score + stamina refund)
@@ -4220,54 +4220,53 @@ export class MaomaoCanvasApp {
         btnY += 44
       }
 
-      // 6b. Right-edge vertical "分享好友" tab (.victory-share-tab)
-      const shW = 54
-      const shH = 68
-      const shX = cx + cw - shW
-      const shY = cy + 104
+      // 6b. Top-right warm cream-gold 3D circular share button (harmonizes with warm jelly victory UI)
+      const shR = 18
+      const shCx = cx + cw - 30
+      const shCy = cy + 38
       ctx.save()
+      // 3D warm-amber bottom lip
       ctx.beginPath()
-      ctx.moveTo(shX + 16, shY)
-      ctx.lineTo(shX + shW, shY)
-      ctx.lineTo(shX + shW, shY + shH)
-      ctx.lineTo(shX + 16, shY + shH)
-      ctx.quadraticCurveTo(shX, shY + shH, shX, shY + shH - 16)
-      ctx.lineTo(shX, shY + 16)
-      ctx.quadraticCurveTo(shX, shY, shX + 16, shY)
-      ctx.closePath()
-      const gSh = ctx.createLinearGradient(shX, shY, shX, shY + shH)
-      gSh.addColorStop(0, '#E8F6FF')
-      gSh.addColorStop(1, '#D2ECFF')
+      ctx.arc(shCx, shCy + 3, shR, 0, Math.PI * 2)
+      ctx.fillStyle = '#E5B769'
+      ctx.fill()
+      // Main cream-gold surface
+      const gSh = ctx.createLinearGradient(shCx, shCy - shR, shCx, shCy + shR)
+      gSh.addColorStop(0, '#FFFBF0')
+      gSh.addColorStop(1, '#FDE6B6')
+      ctx.beginPath()
+      ctx.arc(shCx, shCy, shR, 0, Math.PI * 2)
       ctx.fillStyle = gSh
       ctx.fill()
-      ctx.strokeStyle = '#9BD4FF'
-      ctx.lineWidth = 2
+      ctx.strokeStyle = '#F6CE7E'
+      ctx.lineWidth = 1.8
       ctx.stroke()
-      // Crisp vector share icon (box + upward arrow, zero-emoji)
-      const icx = shX + shW / 2 + 1
-      const icy = shY + 19
-      ctx.strokeStyle = '#1565C0'
-      ctx.lineWidth = 2.2
+      // Crisp vector share icon (caramel brown, zero-emoji)
+      const icx = shCx
+      const icy = shCy
+      ctx.strokeStyle = '#9A5518'
+      ctx.lineWidth = 2.1
       ctx.lineCap = 'round'
       ctx.lineJoin = 'round'
       ctx.beginPath()
-      ctx.moveTo(icx - 7, icy + 1)
-      ctx.lineTo(icx - 7, icy + 7)
-      ctx.lineTo(icx + 7, icy + 7)
-      ctx.lineTo(icx + 7, icy + 1)
-      ctx.moveTo(icx, icy + 3)
-      ctx.lineTo(icx, icy - 7)
-      ctx.moveTo(icx - 4, icy - 3)
-      ctx.lineTo(icx, icy - 7)
-      ctx.lineTo(icx + 4, icy - 3)
+      ctx.moveTo(icx - 6, icy + 1)
+      ctx.lineTo(icx - 6, icy + 6)
+      ctx.lineTo(icx + 6, icy + 6)
+      ctx.lineTo(icx + 6, icy + 1)
+      ctx.moveTo(icx, icy + 2)
+      ctx.lineTo(icx, icy - 6)
+      ctx.moveTo(icx - 3.5, icy - 2.5)
+      ctx.lineTo(icx, icy - 6)
+      ctx.lineTo(icx + 3.5, icy - 2.5)
       ctx.stroke()
+      // Subtle compact label below circle
       ctx.textAlign = 'center'
-      ctx.font = this.fBody(12, 800)
-      ctx.fillStyle = '#1565C0'
-      ctx.fillText('分享', shX + shW / 2 + 1, shY + 41)
-      ctx.fillText('好友', shX + shW / 2 + 1, shY + 56)
+      ctx.textBaseline = 'middle'
+      ctx.font = this.fBody(10.5, 800)
+      ctx.fillStyle = '#9A5518'
+      ctx.fillText('分享', shCx, shCy + shR + 10)
       ctx.restore()
-      this.addHit('win_share', shX, shY, shW, shH, () => {
+      this.addHit('win_share', shCx - 22, shCy - 20, 44, 54, () => {
         const sec = Math.floor(this.elapsedMs / 1000)
         const timeStr = `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`
         shareVictoryToFriend(this.level?.id || 1, curStreak, timeStr)
