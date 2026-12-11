@@ -294,7 +294,8 @@ export function drawNewPetArrivalModal(
   ctx.fillRect(0, 0, canvasW, canvasH);
 
   const cardW = Math.min(326, canvasW - 40);
-  const cardH = suggestMixMode ? 412 : 362;
+  const showMixTip = Boolean(suggestMixMode && !refundedCoins);
+  const cardH = showMixTip ? 434 : 356;
   const cardX = (canvasW - cardW) / 2;
   const cardY = (canvasH - cardH) / 2;
   const cardR = 26;
@@ -389,19 +390,56 @@ export function drawNewPetArrivalModal(
   ctx.fillStyle = '#ffffff';
   ctx.fillText(refundedCoins ? '收下金币' : '立即换上出战', canvasW / 2, btnY + btnH / 2 + 0.5);
 
-  let enableMixHit: HitBox | undefined;
-  if (suggestMixMode) {
-    const mixY = btnY + 62;
-    ctx.fillStyle = '#f0fdf4';
-    roundRectPath(ctx, btnX, mixY, btnW, 40, 20);
+  // 纯展示玩法提示卡（不可点击，避免与主按钮混淆，强化「萌宠百变混搭」卖点）
+  if (showMixTip) {
+    const tipY = btnY + 62;
+    const tipH = 68;
+    const tipInnerMaxW = btnW - 24;
+
+    ctx.save();
+    ctx.fillStyle = '#fffbeb';
+    roundRectPath(ctx, btnX, tipY, btnW, tipH, 14);
     ctx.fill();
     ctx.lineWidth = 1.2;
-    ctx.strokeStyle = 'rgba(34, 197, 94, 0.4)';
+    ctx.strokeStyle = 'rgba(245, 158, 11, 0.38)';
     ctx.stroke();
-    ctx.font = `700 13px ${FONT_FAMILY}`;
-    ctx.fillStyle = '#15803d';
-    ctx.fillText('顺便开启「百变混搭」（每关轮流上场）', canvasW / 2, mixY + 20.5);
-    enableMixHit = { x: btnX, y: mixY, w: btnW, h: 40 };
+
+    // 第一行：暖橙小徽章「百变混搭」+ 加粗引导标题（自动居中且防超框）
+    const tagText = '百变混搭';
+    const titleText = '萌宠商店可一键开启';
+    ctx.font = `800 10.5px ${FONT_FAMILY}`;
+    const tagW = ctx.measureText(tagText).width + 14;
+    const tagH = 18;
+    ctx.font = `800 13px ${FONT_FAMILY}`;
+    const titleW = Math.min(ctx.measureText(titleText).width, tipInnerMaxW - tagW - 8);
+    const row1W = tagW + 7 + titleW;
+    const row1X = canvasW / 2 - row1W / 2;
+    const row1Cy = tipY + 23;
+
+    const tagGrad = ctx.createLinearGradient(row1X, row1Cy - tagH / 2, row1X + tagW, row1Cy + tagH / 2);
+    tagGrad.addColorStop(0, '#fb923c');
+    tagGrad.addColorStop(1, '#f59e0b');
+    ctx.fillStyle = tagGrad;
+    roundRectPath(ctx, row1X, row1Cy - tagH / 2, tagW, tagH, 9);
+    ctx.fill();
+
+    ctx.font = `800 10.5px ${FONT_FAMILY}`;
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(tagText, row1X + tagW / 2, row1Cy + 0.5);
+
+    ctx.font = `800 13px ${FONT_FAMILY}`;
+    ctx.fillStyle = '#92400e';
+    ctx.textAlign = 'left';
+    ctx.fillText(titleText, row1X + tagW + 7, row1Cy + 0.5, tipInnerMaxW - tagW - 8);
+
+    // 第二行：副文案说明玩法收益
+    ctx.font = `600 11.5px ${FONT_FAMILY}`;
+    ctx.fillStyle = '#b45309';
+    ctx.textAlign = 'center';
+    ctx.fillText('已拥有萌宠同盘轮流上场，每关都有新惊喜！', canvasW / 2, tipY + 48, tipInnerMaxW);
+    ctx.restore();
   }
 
   const closeCx = cardX + cardW - 26;
@@ -424,7 +462,6 @@ export function drawNewPetArrivalModal(
 
   return {
     equipNow: { x: btnX, y: btnY, w: btnW, h: btnH + 4 },
-    enableMix: enableMixHit,
     close: { x: closeCx - 20, y: closeCy - 20, w: 40, h: 40 },
   };
 }

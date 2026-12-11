@@ -971,6 +971,14 @@ export class MaomaoCanvasApp {
                     if (unowned) {
                       this.player.data.ownedPets.push(unowned.id)
                       this.player.save()
+                      this.pendingArrival = {
+                        petId: unowned.id,
+                        petName: unowned.name,
+                        rarity: unowned.rarity,
+                        quote: pickVictoryPetQuote(unowned.id),
+                        refundedCoins: 0,
+                        suggestMixMode: true
+                      }
                       this.showToast(`每日挑战${ms.label}：解锁「${unowned.name}」！`, '', 3600)
                     } else {
                       this.player.addCoins(ms.coinsFallback)
@@ -1003,7 +1011,7 @@ export class MaomaoCanvasApp {
                   rarity: hitMs.rarity,
                   quote: pickVictoryPetQuote(hitMs.petId),
                   refundedCoins,
-                  suggestMixMode: hitMs.level === 3 && this.player.data.ownedPets.length >= 2 && !this.player.data.mixPets
+                  suggestMixMode: refundedCoins === 0
                 }
               }
             }
@@ -3107,15 +3115,6 @@ export class MaomaoCanvasApp {
         this.showToast(`已换上「${arr.petName}」出战！`)
         afterArrivalDismiss()
       })
-      if (hb.enableMix) {
-        this.addHit('arrival_mix', hb.enableMix.x, hb.enableMix.y, hb.enableMix.w, hb.enableMix.h, () => {
-          this.player.data.mixPets = true
-          this.player.save()
-          this.pendingArrival = null
-          this.showToast('已开启「百变混搭」，每局随机出战已拥有萌宠！')
-          afterArrivalDismiss()
-        })
-      }
       this.addHit('arrival_close', hb.close.x, hb.close.y, hb.close.w, hb.close.h, () => {
         this.pendingArrival = null
         afterArrivalDismiss()
@@ -3698,9 +3697,16 @@ export class MaomaoCanvasApp {
         if (this.player.buyOrEquipPet(sk.id, sk.price)) {
           healingAudio.playSfx('coin')
           branchAnalytics.reportFeatureComplete('buy_pet')
-          this.showToast(`已解锁并装备「${sk.name}」！`)
           this.pendingBuySkin = null
           this.modal = 'skins'
+          this.pendingArrival = {
+            petId: sk.id,
+            petName: sk.name,
+            rarity: sk.rarity,
+            quote: pickVictoryPetQuote(sk.id),
+            refundedCoins: 0,
+            suggestMixMode: true
+          }
         } else {
           this.showToast('金币不足，通关可赚取金币哦~')
         }
