@@ -185,30 +185,46 @@ export function buildDailyLeaderboardView(
   }
   const playerRank = baseRank + totalDrop;
 
-  const offsets = [-2, -1, 0, 1, 2];
-  const rows: LeaderboardRow[] = offsets.map((off) => {
-    const r = Math.max(1, playerRank + off);
-    if (off === 0) {
-      return {
-        rank: r,
-        nickname: '我',
-        petId: 'orange_cat',
-        seconds: sec,
-        isPlayer: true,
-      };
-    }
-    const h = hashStr(`${dateKey}_npc_${r}`);
-    const nickname = NICKNAME_POOL[h % NICKNAME_POOL.length];
-    const petId = PET_ID_POOL[(h >>> 8) % PET_ID_POOL.length];
-    const delta = off < 0 ? -(Math.abs(off) + (h % 3)) : off + (h % 4);
+  const makeNpc = (rank: number, seconds: number): LeaderboardRow => {
+    const h = hashStr(`${dateKey}_npc_${rank}`);
     return {
-      rank: r,
-      nickname,
-      petId,
-      seconds: Math.max(5, sec + delta),
+      rank,
+      nickname: NICKNAME_POOL[h % NICKNAME_POOL.length],
+      petId: PET_ID_POOL[(h >>> 8) % PET_ID_POOL.length],
+      seconds,
       isPlayer: false,
     };
-  });
+  };
+
+  // Strictly monotonic times around player: rank-2 <= rank-1 <= player < rank+1 < rank+2
+  const rM1 = Math.max(1, playerRank - 1);
+  const rM2 = Math.max(1, playerRank - 2);
+  const rP1 = playerRank + 1;
+  const rP2 = playerRank + 2;
+
+  const hM1 = hashStr(`${dateKey}_npc_${rM1}`);
+  const hM2 = hashStr(`${dateKey}_npc_${rM2}`);
+  const hP1 = hashStr(`${dateKey}_npc_${rP1}`);
+  const hP2 = hashStr(`${dateKey}_npc_${rP2}`);
+
+  const secM1 = Math.max(1, sec - (1 + (hM1 % 2)));
+  const secM2 = Math.max(1, secM1 - (1 + (hM2 % 2)));
+  const secP1 = sec + 1 + (hP1 % 2);
+  const secP2 = secP1 + 1 + (hP2 % 2);
+
+  const rows: LeaderboardRow[] = [
+    makeNpc(rM2, secM2),
+    makeNpc(rM1, secM1),
+    {
+      rank: playerRank,
+      nickname: '我',
+      petId: 'orange_cat',
+      seconds: sec,
+      isPlayer: true,
+    },
+    makeNpc(rP1, secP1),
+    makeNpc(rP2, secP2),
+  ];
 
   return { playerRank, rows };
 }
