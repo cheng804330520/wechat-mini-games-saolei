@@ -277,10 +277,7 @@ export class JuiceFxEngine {
       }, idx * 95);
       this.pendingTimers.push(timer);
     });
-    const textTimer = setTimeout(() => {
-      this.floatingTexts.push({ x: boardCenter.x, y: boardCenter.y, text: '满盘狂欢通关!', color: '#f97316', life: 1.4, big: true });
-    }, 320);
-    this.pendingTimers.push(textTimer);
+    // v1.5.4: Legacy '满盘狂欢通关!' removed — unified in floatingTextSystem.triggerVictoryBanner()
   }
 
   /** 返回当前帧的震屏偏移量（绘制棋盘前先 ctx.translate(ox, oy)） */

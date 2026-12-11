@@ -76,6 +76,7 @@ import { drawVectorSpark, PetRarity60FpsAnimator, type PetRarity } from '@/core/
 import { drawUiIcon, preloadUiIcons } from '@/core/uiIconRegistry'
 import { drawPolishedRuleBar } from '@/core/ruleBarRenderer'
 import { drawComboBadge, floatingText } from '@/core/floatingTextSystem'
+import { pickComboPraisePhrase, pickPetRevealPhrase, pickVictoryBannerText } from '@/core/petRevealQuotes'
 import { drawHomeCtaButton } from '@/core/homeCtaButtonRenderer'
 import { drawVictoryPetSpeechBubble, pickNextVictoryQuote, pickVictoryPetQuote } from '@/core/petVictoryQuotes'
 import { victoryBoardWave } from '@/core/victoryBoardWaveAnimator'
@@ -892,9 +893,16 @@ export class MaomaoCanvasApp {
         })
         const cellCx = this.boardRect.x + (c + 0.5) * (this.boardRect.cellSize + this.boardRect.gap)
         const cellCy = this.boardRect.y + (r + 0.5) * (this.boardRect.cellSize + this.boardRect.gap)
-        floatingText.spawnChip(cellCx, cellCy, '超棒!', 'praise')
+        const ownedPets = this.player.data.ownedPets
+        const cellReg = this.level.regions[r][c]
+        const cellPetId =
+          this.player.data.mixPets && ownedPets.length >= 2
+            ? ownedPets[(cellReg + this.level.seed) % ownedPets.length]
+            : this.player.data.equippedPet
+        const revealText = combo >= 3 ? pickComboPraisePhrase(combo) : pickPetRevealPhrase(cellPetId)
+        floatingText.spawnChip(cellCx, cellCy - 8, revealText, combo >= 3 ? 'combo' : 'praise')
         if (autoXActive && targets.length > 0) {
-          floatingText.spawnChip(cellCx, cellCy - 24, `清格 +${targets.length}`, 'clear')
+          floatingText.spawnChip(cellCx, cellCy - 38, `清格 +${targets.length}`, 'clear')
         }
       }
       this.persistRunIfMain()
@@ -1050,7 +1058,7 @@ export class MaomaoCanvasApp {
               gridSize,
               () => {
                 healingAudio.playOrganicSfx('board_collide')
-                floatingText.triggerVictoryBanner('太棒啦!')
+                floatingText.triggerVictoryBanner(pickVictoryBannerText())
                 this.vibrate('medium')
               },
               this.now
@@ -3464,15 +3472,29 @@ export class MaomaoCanvasApp {
       this.drawPet(selSkin.id, mgX + mcs * 1.5 + mgp, mgY + mcs * 1.5 + mgp, 40, false, false, 0, 0, this.shopPreviewSprite)
       // Rarity badge
       this.drawPillText(cx + 94, nextY + 10, 34, 18, rStyle.label, rStyle.text, '#FFFFFF')
+      const previewNameMaxW = Math.max(80, cw - 82 - 134 - 6)
+      const previewTagMaxW = Math.max(100, cw - 82 - 94 - 8)
       ctx.fillStyle = '#1E293B'
       ctx.font = '800 14px sans-serif'
       ctx.textAlign = 'left'
-      ctx.fillText(selSkin.name, cx + 134, nextY + 19)
+      ctx.fillText(selSkin.name, cx + 134, nextY + 19, previewNameMaxW)
       ctx.fillStyle = '#475569'
       ctx.font = '600 11px sans-serif'
-      ctx.fillText(selSkin.tagline.slice(0, 18), cx + 94, nextY + 42)
-      if (selSkin.tagline.length > 18) {
-        ctx.fillText(selSkin.tagline.slice(18, 36), cx + 94, nextY + 58)
+      const tagChars = Array.from(selSkin.tagline)
+      let tagLine1 = ''
+      let tagSplitIdx = tagChars.length
+      for (let ti = 0; ti < tagChars.length; ti++) {
+        const nextStr = tagLine1 + tagChars[ti]
+        if (ctx.measureText(nextStr).width > previewTagMaxW) {
+          tagSplitIdx = ti
+          break
+        }
+        tagLine1 = nextStr
+      }
+      ctx.fillText(tagLine1, cx + 94, nextY + 42, previewTagMaxW)
+      if (tagSplitIdx < tagChars.length) {
+        const tagLine2 = tagChars.slice(tagSplitIdx).join('')
+        ctx.fillText(tagLine2, cx + 94, nextY + 58, previewTagMaxW)
       }
 
       const actTxt = selEquipped ? '使用中' : selOwned ? '装备' : `${selSkin.price}币`

@@ -32,7 +32,7 @@ export const PET_VICTORY_QUOTES: Record<string, string[]> = {
   pomeranian: ['小棉花糖为你鼓掌啦~', '又快又准，超可爱的过关！', '蓬松好运全部送给你！'],
   bear: ['憨憨小熊给你比个心~', '蜂蜜都没这波通关甜！', '抱抱你，这关太丝滑啦！'],
   bunny: ['奶糖兔兔蹦起来庆祝啦！', '竖起长耳朵听你赢啦~', '软萌暴击，连胜停不下来！'],
-  panda: ['国宝滚滚认证：天才脑瓜！', '本 SP 宣布你今天最聪明！', '竹子都惊掉了，这也太快了！'],
+  panda: ['国宝滚滚认证：天才脑瓜！', '国宝本宝宣布你今天最聪明！', '竹子都惊掉了，这也太快了！'],
   red_panda: ['小熊猫举起双爪投降啦~', '被你轻松拿捏，毫无脾气！', '吓得我站起来给你鼓掌！'],
   fox: ['小狐狸的迷阵都被你看穿了~', '机灵鬼非你莫属！', '狡猾如我都藏不住啦~'],
   koala: ['刚睡醒你就通关啦？好快！', '抱紧桉树为你默默点赞~', '主打一个佛系围观你乱杀！'],
@@ -58,7 +58,7 @@ export const PET_VICTORY_QUOTES: Record<string, string[]> = {
   turtle: ['元气小螃蟹横着走来贺喜！', '夹住好运，下关继续赢！', '横行霸道的实力，服气！'],
   beluga: ['粉嫩小水母发光为你庆祝~', '果冻一样丝滑的通关！', '闪闪发光，萌化全场！'],
   dino: ['小恐龙嗷呜一声：太强啦！', '史前级大聪明认证~', '霸王龙看了都要喊大佬！'],
-  unicorn: ['星梦独角兽降下闪耀星光！', '本 SP 认证：完美通关！', '魔法都算不过你的神逻辑！'],
+  unicorn: ['星梦独角兽降下闪耀星光！', '星梦独角兽认证：完美通关！', '魔法都算不过你的神逻辑！'],
   loong: ['小金龙腾云送福，大吉大利！', '神龙认证：智商全服顶尖！', '金光闪闪，一路长虹连胜！'],
 };
 
@@ -220,7 +220,7 @@ export function drawVictoryPetSpeechBubble(
   ctx.fillStyle = '#7c2d12';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, 0, top + pillH / 2 + 0.5, pillW - padX * 1.3);
+  ctx.fillText(text, 0, top + pillH / 2 + 0.5, pillW - padX * 2);
 
   ctx.restore();
 }

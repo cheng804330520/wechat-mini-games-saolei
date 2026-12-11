@@ -57,7 +57,7 @@ export const PET_MILESTONES: PetMilestoneDef[] = [
     rarity: 'SP',
     displayName: '国宝滚滚',
     fallbackCoins: 3500,
-    welcomeQuote: '顶流 SP 国宝降临！金色星星眼为你点亮！',
+    welcomeQuote: '顶流典藏国宝降临！金色星星眼为你点亮！',
   },
 ];
 

@@ -225,10 +225,7 @@ export class CinematicJuiceFxEngine {
       }, idx * 120);
       this.timers.push(timer);
     });
-    const t2 = setTimeout(() => {
-      this.texts.push({ x: boardCenter.x, y: boardCenter.y - 20, text: '🎉 满盘狂欢通关!', color: '#f97316', life: 1.3, decay: 0.014, scale: 1.3, big: true });
-    }, 360);
-    this.timers.push(t2);
+    // v1.5.4: Legacy '🎉 满盘狂欢通关!' removed — unified in floatingTextSystem.triggerVictoryBanner()
   }
 
   public consumeScreenShakeOffset(): { ox: number; oy: number; isHitStop: boolean } {
