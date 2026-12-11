@@ -60,6 +60,7 @@ import {
 } from '@/core/autoMarkPrivilege'
 import { CinematicJuiceFxEngine, interpolateSwipeCells } from '@/core/cinematicJuiceFxEngine'
 import { evalJellyScale, JELLY_TILES_10 } from '@/core/jellyTilesAndBounce'
+import { drawColorblindPatternOverlay } from '@/core/colorblindPatternOverlay'
 import {
   collectAutoEliminateTargets,
   getJuiceFxMode,
@@ -2174,8 +2175,9 @@ export class MaomaoCanvasApp {
         ctx.scale(scale * bsx * waveTf.scale, scale * bsy * waveTf.scale)
         ctx.globalAlpha = prog
 
-        // 3D Thick Jelly Tile PNG (normal / colorblind embossed pattern)
-        const tileImg = this.assets.getJellyTile(reg, this.player.data.colorblind)
+        // 3D Thick Jelly Tile PNG (use clean normal tile as base in pattern mode so vector overlay stays crisp)
+        const cbOn = this.player.data.colorblind
+        const tileImg = this.assets.getJellyTile(reg, false)
         if (tileImg) {
           ctx.drawImage(tileImg, -cellSize / 2, -cellSize / 2, cellSize, cellSize)
         } else {
@@ -2187,16 +2189,39 @@ export class MaomaoCanvasApp {
           ctx.fill()
         }
 
-        // Clean 3D jelly tiles with subtle white region separator (no heavy dark grid lines)
-        ctx.strokeStyle = 'rgba(255,255,255,0.85)'
-        ctx.lineWidth = 1.5
-        if (r > 0 && this.level.regions[r - 1][c] !== this.level.regions[r][c]) {
+        // v1.5.3: Balanced 40% dual-tone geometric pattern overlay when texture mode is ON
+        if (cbOn) {
+          drawColorblindPatternOverlay(ctx, reg, cellSize)
+        }
+
+        // Region separator lines (strengthened in texture mode so adjacent similar colors pop apart)
+        const diffTop = r > 0 && this.level.regions[r - 1][c] !== this.level.regions[r][c]
+        const diffLeft = c > 0 && this.level.regions[r][c - 1] !== this.level.regions[r][c]
+        if (cbOn && (diffTop || diffLeft)) {
+          ctx.strokeStyle = 'rgba(42, 26, 16, 0.40)'
+          ctx.lineWidth = 2.5
+          if (diffTop) {
+            ctx.beginPath()
+            ctx.moveTo(-cellSize / 2 + 2, -cellSize / 2)
+            ctx.lineTo(cellSize / 2 - 2, -cellSize / 2)
+            ctx.stroke()
+          }
+          if (diffLeft) {
+            ctx.beginPath()
+            ctx.moveTo(-cellSize / 2, -cellSize / 2 + 2)
+            ctx.lineTo(-cellSize / 2, cellSize / 2 - 2)
+            ctx.stroke()
+          }
+        }
+        ctx.strokeStyle = cbOn ? 'rgba(255,255,255,0.94)' : 'rgba(255,255,255,0.85)'
+        ctx.lineWidth = cbOn ? 1.4 : 1.5
+        if (diffTop) {
           ctx.beginPath()
           ctx.moveTo(-cellSize / 2 + 3, -cellSize / 2)
           ctx.lineTo(cellSize / 2 - 3, -cellSize / 2)
           ctx.stroke()
         }
-        if (c > 0 && this.level.regions[r][c - 1] !== this.level.regions[r][c]) {
+        if (diffLeft) {
           ctx.beginPath()
           ctx.moveTo(-cellSize / 2, -cellSize / 2 + 3)
           ctx.lineTo(-cellSize / 2, cellSize / 2 - 3)
@@ -3974,7 +3999,6 @@ export class MaomaoCanvasApp {
       this.drawPillText(cx + 18 + halfW + 10, dBtnY, halfW, 46, '回主页', '#F1F5F9', '#5D4037', 15.5)
       this.addHit('daily_win_home', cx + 18 + halfW + 10, dBtnY, halfW, 46, () => {
         victoryBoardWave.reset()
-        wechatAd.tryShowInterstitialOnTransition(this.level?.id || this.player.data.currentLevel)
         this.scene = 'home'
         this.modal = ''
         healingAudio.playBgm('home')
@@ -4243,7 +4267,6 @@ export class MaomaoCanvasApp {
       ctx.fillText('回主页', cx + 20 + homeW / 2, btnY + 24)
       this.addHit('win_home', cx + 20, btnY, homeW, 52, () => {
         victoryBoardWave.reset()
-        wechatAd.tryShowInterstitialOnTransition(this.level?.id || this.player.data.currentLevel)
         this.scene = 'home'
         this.modal = ''
         healingAudio.playBgm('home')
@@ -4267,7 +4290,6 @@ export class MaomaoCanvasApp {
       ctx.font = this.fBody(17, 900)
       ctx.fillText(this.isDaily ? '再来一局' : '下一关', nextX + nextW / 2, btnY + 24)
       this.addHit('win_next', nextX, btnY, nextW, 52, () => {
-        wechatAd.tryShowInterstitialOnTransition(this.level?.id || this.player.data.currentLevel)
         this.spawnFlyCoins(W / 2, btnY + 20, 6)
         if (this.isDaily) {
           this.startLevel(1, true, true)

@@ -10,7 +10,7 @@
 import { AdSceneKey, branchAnalytics } from './branchAnalytics';
 
 export const REWARDED_AD_UNIT_ID = 'adunit-7f7ff56d8e700b55';
-export const INTERSTITIAL_AD_UNIT_ID = 'adunit-afc9ea0912f5abf8';
+export const INTERSTITIAL_AD_UNIT_ID = ''; // v1.5.3: 已取消插屏广告（收益低且影响留存体验）
 
 export interface RewardedAdCallbacks {
   scene: AdSceneKey;
@@ -23,15 +23,11 @@ export interface RewardedAdCallbacks {
 
 class WechatAdManager {
   private rewardedAd: any = null;
-  private interstitialAd: any = null;
   private activeCallbacks: RewardedAdCallbacks | null = null;
   private isShowingRewarded = false;
   private lastAdErrCode: number | string = '';
 
-  private bootTs = Date.now();
-  private lastInterstitialTs = 0;
   private lastRewardedTs = 0;
-  private clearsSinceInterstitial = 0;
 
   private get wxApi(): any {
     return typeof (globalThis as any).wx !== 'undefined' ? (globalThis as any).wx : null;
@@ -131,37 +127,9 @@ class WechatAdManager {
     });
   }
 
-  private ensureInterstitialAd(): any {
-    if (this.interstitialAd) return this.interstitialAd;
-    const wx = this.wxApi;
-    if (!wx || typeof wx.createInterstitialAd !== 'function') return null;
-
-    const ad = wx.createInterstitialAd({ adUnitId: INTERSTITIAL_AD_UNIT_ID });
-    ad.onError((err: any) => {
-      console.warn('[AdManager] Interstitial error:', err);
-    });
-    this.interstitialAd = ad;
-    return ad;
-  }
-
-  public tryShowInterstitialOnTransition(currentLevel: number): void {
-    this.clearsSinceInterstitial++;
-    if (currentLevel < 4) return;
-    const now = Date.now();
-    if (now - this.bootTs < 35_000) return;
-    if (now - this.lastRewardedTs < 45_000) return;
-    if (now - this.lastInterstitialTs < 90_000) return;
-    if (this.clearsSinceInterstitial < 3) return;
-
-    const ad = this.ensureInterstitialAd();
-    if (!ad) return;
-
-    ad.show()
-      .then(() => {
-        this.lastInterstitialTs = Date.now();
-        this.clearsSinceInterstitial = 0;
-      })
-      .catch(() => {});
+  /** v1.5.3: 插屏广告已全面取消，保留空方法签名以防外部调用报错 */
+  public tryShowInterstitialOnTransition(_currentLevel: number): void {
+    return;
   }
 }
 
