@@ -605,6 +605,9 @@ export class MaomaoCanvasApp {
       }
     }
 
+    // Block all click-through to underlying scene or game board while any modal/overlay is open
+    if (this.modal || this.pendingArrival || this.adOverlayText) return
+
     // Smart Logic Hint active: allow double-tapping highlighted target cells (same action as "快速应用")
     if (this.activeLogicHint) {
       const hintCell = this.pointToCell(pt)
@@ -1603,13 +1606,14 @@ export class MaomaoCanvasApp {
       this.renderOnboardingOverlay(W, H)
     }
 
-    // Active modal
-    if (this.modal) {
+    // Active modal (or standalone new-pet arrival popup)
+    if (this.modal || this.pendingArrival) {
       this.renderModal(W, H)
     }
 
     // Simulated H5 Rewarded Ad overlay
     if (this.adOverlayText) {
+      this.hitRects = []
       ctx.fillStyle = 'rgba(15, 23, 42, 0.78)'
       ctx.fillRect(0, 0, W, H)
       this.drawPillText(W / 2 - 125, H / 2 - 26, 250, 52, this.adOverlayText, '#FFFFFF', '#0F172A')
@@ -3083,6 +3087,8 @@ export class MaomaoCanvasApp {
 
   private renderModal(W: number, H: number) {
     const ctx = this.p.ctx
+    // Clear underlying scene hitboxes so tapping blank areas inside/outside any modal never clicks through
+    this.hitRects = []
 
     // v1.4.0 New Pet Arrival Modal (milestone reward / new pet unboxing)
     if (this.pendingArrival) {
