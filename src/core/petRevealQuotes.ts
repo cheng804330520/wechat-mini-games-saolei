@@ -99,10 +99,10 @@ export function pickComboPraisePhrase(combo: number): string {
   const safeCombo = Math.max(3, Math.floor(combo));
   const pool =
     safeCombo === 3
-      ? [`3连破 · 太丝滑!`, `3连破 · 好眼力!`]
+      ? ['太丝滑!', '好眼力!']
       : safeCombo === 4
-        ? [`4连破 · 绝绝子!`, `4连破 · 真神准!`]
-        : [`${safeCombo}连破 · 天才脑瓜!`, `${safeCombo}连破 · 降维打击!`];
+        ? ['真神准!', '思路拉满!']
+        : ['天才脑瓜!', '降维打击!'];
   const candidates = pool.filter((p) => p !== lastComboPhrase);
   const picked =
     candidates.length > 0
