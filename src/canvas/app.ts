@@ -373,7 +373,7 @@ export class MaomaoCanvasApp {
     wechatAd.preload()
     healingAudio.init(this.player.data.bgmOn, this.player.data.sfxOn, platform.isWechat)
     healingAudio.playBgm('home')
-    if (this.player.data.currentLevel >= 3) {
+    if (this.player.data.currentLevel >= 2) {
       branchAnalytics.reportFeatureExpose('open_dex')
     }
     this.now = Date.now()
@@ -1481,7 +1481,7 @@ export class MaomaoCanvasApp {
     setGameClubOverlayVisible(
       !showSplash &&
         this.scene === 'home' &&
-        this.player.data.currentLevel >= 3 &&
+        this.player.data.currentLevel >= 2 &&
         !this.modal &&
         !this.adOverlayText
     )
@@ -1645,7 +1645,7 @@ export class MaomaoCanvasApp {
     }
 
     // 7-step Interactive Onboarding overlay (banner + hand anim + ack button)
-    if (this.scene === 'game' && this.onboardingStep !== 'DONE' && !this.modal) {
+    if (this.scene === 'game' && this.onboardingStep !== 'DONE' && !this.modal && this.winGlowStart === 0) {
       this.renderOnboardingOverlay(W, H)
     }
 
@@ -1788,7 +1788,7 @@ export class MaomaoCanvasApp {
       this.addHit(`side_${iconKey}`, x, y, w, h + 4, onTap)
     }
 
-    const isMinimalHome = this.player.data.currentLevel <= 2
+    const isMinimalHome = this.player.data.currentLevel <= 1
     const sideY = Math.max(80, top + 66)
     if (!isMinimalHome) {
       const unlockable = this.player.getUnlockableSkinCount()
@@ -2305,10 +2305,14 @@ export class MaomaoCanvasApp {
           this.roundRect(-cellSize / 2, -cellSize / 2, cellSize, cellSize, 10)
           ctx.fillStyle = 'rgba(0, 0, 0, 0.24)'
           ctx.fill()
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.88)'
           ctx.font = `800 ${Math.round(cellSize * 0.46)}px sans-serif`
           ctx.textAlign = 'center'
           ctx.textBaseline = 'middle'
+          ctx.lineJoin = 'round'
+          ctx.strokeStyle = 'rgba(58, 46, 90, 0.85)'
+          ctx.lineWidth = 2.6
+          ctx.strokeText('×', 0, -1)
+          ctx.fillStyle = '#FFFFFF'
           ctx.fillText('×', 0, -1)
         } else if (st === 2) {
           const isWin = this.winGlowStart > 0
@@ -2376,7 +2380,8 @@ export class MaomaoCanvasApp {
           ctx.translate(0, aliveTr.offsetY)
           ctx.rotate(aliveTr.rotation)
           ctx.scale(aliveTr.scaleX, aliveTr.scaleY)
-          this.drawPet(cellPetId, 0, -2, cellSize * 0.96 * petScale * (isJust ? rFx.hopBoost : 1), isJust || isWin, false, extraDx, extraRot, cellSp)
+          const clampedScale = isWin ? Math.min(1.12, petScale) : Math.min(1.0, petScale)
+          this.drawPet(cellPetId, 0, -2, cellSize * 0.88 * clampedScale, isJust || isWin, false, extraDx, extraRot, cellSp)
           ctx.restore()
           if (aliveTr.showMiniHeart) {
             ctx.save()
