@@ -75,6 +75,7 @@ export const TUTORIAL_STEPS: Record<Exclude<TutorialStepId, 'DONE'>, TutorialSte
   STEP1_DOUBLE_TAP_SINGLE: {
     id: 'STEP1_DOUBLE_TAP_SINGLE',
     topBannerText: '**连点两下**，把萌宠放到格子里',
+    subTipText: '单击标 × 排除 · 双击放萌宠',
     allowedCells: [{ r: 0, c: 1 }],
     highlightCells: [{ r: 0, c: 1 }],
     handAnim: { type: 'double_tap', path: [{ r: 0, c: 1 }] },
@@ -90,8 +91,8 @@ export const TUTORIAL_STEPS: Record<Exclude<TutorialStepId, 'DONE'>, TutorialSte
   },
   STEP3_TAP_NEIGHBORS: {
     id: 'STEP3_TAP_NEIGHBORS',
-    topBannerText: '萌宠**四周**不能有另一只萌宠',
-    subTipText: '点击这些空格以排除它们',
+    topBannerText: '萌宠**四周**与**同行同列**都不能再藏萌宠',
+    subTipText: '单击标 × 排除任意 2 格试试',
     allowedCells: [
       { r: 0, c: 0 },
       { r: 0, c: 2 },
@@ -134,8 +135,8 @@ export const TUTORIAL_STEPS: Record<Exclude<TutorialStepId, 'DONE'>, TutorialSte
   },
   STEP6_FREE_FINISH_TWO: {
     id: 'STEP6_FREE_FINISH_TWO',
-    topBannerText: '最后两只萌宠藏哪了，你找到了吗？',
-    subTipText: '如需提示，可点下方 免费查看',
+    topBannerText: '最后 1 只萌宠藏哪了，**连点两下**找到它！',
+    subTipText: '单击标 × 排除 · 双击放萌宠',
     allowedCells: [],
     highlightCells: [],
     expectedAction: 'free_solve',

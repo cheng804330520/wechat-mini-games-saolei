@@ -94,7 +94,7 @@ const DEFAULT_DATA: PlayerData = {
   mixPets: false,
   bgTheme: 'mint',
   colorblind: false,
-  bgmOn: true,
+  bgmOn: false,
   sfxOn: true,
   vibrateOn: true,
   dailyRecords: {},

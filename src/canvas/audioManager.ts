@@ -56,9 +56,8 @@ class HealingAudioManager {
     if (isWechat) {
       const wxAny = (globalThis as any).wx
       if (wxAny && typeof wxAny.setInnerAudioOption === 'function') {
-        wxAny.setInnerAudioOption({ obeyMuteSwitch: false, mixWithOther: false })
+        wxAny.setInnerAudioOption({ obeyMuteSwitch: true, mixWithOther: false })
       }
-      this.unlocked = true
       ensureSkinsSubpackageLoaded('skins').then((ok) => {
         if (ok) {
           dualBgm.markReady()
@@ -83,7 +82,13 @@ class HealingAudioManager {
 
   public setBgmEnabled(on: boolean) {
     this.bgmEnabled = on
+    if (on) {
+      this.unlocked = true
+    }
     dualBgm.setEnabled(on)
+    if (on && this.currentScene) {
+      dualBgm.setScene(this.currentScene === 'play' ? 'game' : 'home', true)
+    }
   }
 
   public setSfxEnabled(on: boolean) {
@@ -96,7 +101,7 @@ class HealingAudioManager {
 
   public playBgm(scene: 'home' | 'play') {
     this.currentScene = scene
-    dualBgm.setScene(scene === 'play' ? 'game' : 'home', this.bgmEnabled)
+    dualBgm.setScene(scene === 'play' ? 'game' : 'home', this.bgmEnabled && this.unlocked)
   }
 
   public pauseBgm() {
@@ -156,7 +161,7 @@ class HealingAudioManager {
     }
 
     try {
-      ctx.volume = name === 'click' ? 0.55 : 0.85
+      ctx.volume = name === 'click' ? 0.42 : 0.55
       if (typeof ctx.stop === 'function') ctx.stop()
       else {
         ctx.pause()

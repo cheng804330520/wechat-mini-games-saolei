@@ -106,7 +106,7 @@ export function initAudioSession(): void {
   try {
     const wxAny = (globalThis as any).wx
     if (wxAny && typeof wxAny.setInnerAudioOption === 'function') {
-      wxAny.setInnerAudioOption({ obeyMuteSwitch: false })
+      wxAny.setInnerAudioOption({ obeyMuteSwitch: true })
     }
   } catch {
     // ignore

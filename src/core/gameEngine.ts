@@ -8,8 +8,9 @@ export class GameEngine {
   public history: CellState[][][] = []
   private solutionSet: Set<string>
 
-  constructor(level: LevelData) {
+  constructor(level: LevelData, maxHearts = 2) {
     this.level = level
+    this.maxHearts = maxHearts
     this.hearts = this.maxHearts
     this.board = Array.from({ length: level.size }, () => new Array<CellState>(level.size).fill(0))
     this.solutionSet = new Set(level.solution.map(([r, c]) => `${r},${c}`))

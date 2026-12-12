@@ -15,12 +15,26 @@ export class AssetStore {
   private loading3f = new Set<string>()
   private platform: PlatformAdapter | null = null
   public ready = false
+  public coreReady = false
+  public coreProgress = 0
 
-  async preloadAll(platform: PlatformAdapter): Promise<void> {
+  async preloadAll(platform: PlatformAdapter, priorityPetId = 'cat'): Promise<void> {
     this.platform = platform
-    const tasks: Promise<void>[] = []
+    const coreTasks: Promise<void>[] = []
+    let coreDone = 0
+    let coreTotal = 0
 
-    // Preload 3D Home Logo + 5 Side Capsule Icons + 3 In-Game Tool Icons
+    const trackCore = (p: Promise<void>) => {
+      coreTotal++
+      coreTasks.push(
+        p.finally(() => {
+          coreDone++
+          this.coreProgress = coreTotal > 0 ? Math.min(1, coreDone / coreTotal) : 1
+        })
+      )
+    }
+
+    // Tier 1 (Core): 3D Home Logo + Side/Tool Icons + PNG Hand Pointer (WeChat Canvas does NOT support SVG!)
     const uiKeys = [
       'logo_maomao',
       'icon_skin',
@@ -31,10 +45,11 @@ export class AssetStore {
       'icon_tool_undo',
       'icon_tool_hint',
       'icon_tool_colorblind',
-      'icon_gameclub'
+      'icon_gameclub',
+      'hand_pointer'
     ]
     for (const k of uiKeys) {
-      tasks.push(
+      trackCore(
         platform
           .createImage(`assets/ui/${k}.png`)
           .then((img) => {
@@ -43,18 +58,10 @@ export class AssetStore {
           .catch(() => {})
       )
     }
-    tasks.push(
-      platform
-        .createImage('assets/ui/hand_pointer.svg')
-        .then((img) => {
-          this.uiImages.set('hand_pointer', img)
-        })
-        .catch(() => {})
-    )
 
-    // Preload 10 normal + 10 colorblind 3D jelly tile PNGs
+    // Tier 1 (Core): 10 normal 3D jelly tile PNGs
     for (const tile of JELLY_TILES_10) {
-      tasks.push(
+      trackCore(
         platform
           .createImage(tile.normalPng)
           .then((img) => {
@@ -62,7 +69,31 @@ export class AssetStore {
           })
           .catch(() => {})
       )
-      tasks.push(
+    }
+
+    // Tier 1 (Core): equipped pet + default cat thumb so first board never renders blank
+    const priorityIds = new Set<string>(['cat', priorityPetId || 'cat'])
+    for (const skin of SKINS_48) {
+      if (priorityIds.has(skin.id)) {
+        trackCore(
+          platform
+            .createImage(skin.thumbPath)
+            .then((img) => {
+              this.thumbs.set(skin.id, img)
+            })
+            .catch(() => {})
+        )
+      }
+    }
+
+    await Promise.all(coreTasks)
+    this.coreProgress = 1
+    this.coreReady = true
+
+    // Tier 2 (Background): colorblind tiles + remaining shop pet thumbs
+    const bgTasks: Promise<void>[] = []
+    for (const tile of JELLY_TILES_10) {
+      bgTasks.push(
         platform
           .createImage(tile.colorblindPng)
           .then((img) => {
@@ -71,21 +102,21 @@ export class AssetStore {
           .catch(() => {})
       )
     }
-
-    // Preload all 48 crisp _open.png thumbs (instant shop open + board rendering + subpackage fallback)
     for (const skin of SKINS_48) {
-      tasks.push(
-        platform
-          .createImage(skin.thumbPath)
-          .then((img) => {
-            this.thumbs.set(skin.id, img)
-          })
-          .catch(() => {})
-      )
+      if (!priorityIds.has(skin.id)) {
+        bgTasks.push(
+          platform
+            .createImage(skin.thumbPath)
+            .then((img) => {
+              this.thumbs.set(skin.id, img)
+            })
+            .catch(() => {})
+        )
+      }
     }
-
-    await Promise.all(tasks)
-    this.ready = true
+    Promise.all(bgTasks).then(() => {
+      this.ready = true
+    })
   }
 
   /** Legacy 20f sprite sheets removed in v1.1.2 (all 48 pets upgraded to 60FPS 3/4-frame PNGs) */

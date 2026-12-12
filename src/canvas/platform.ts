@@ -209,7 +209,7 @@ export function createWechatPlatform(): PlatformAdapter {
   }
 
   try {
-    wxAny.setInnerAudioOption?.({ obeyMuteSwitch: false })
+    wxAny.setInnerAudioOption?.({ obeyMuteSwitch: true })
   } catch {
     // ignore
   }
