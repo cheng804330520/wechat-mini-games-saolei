@@ -2033,7 +2033,7 @@ export class MaomaoCanvasApp {
         centerY: subY + 17,
         width: W - 24,
         lives: this.engine.hearts,
-        maxLives: 2,
+        maxLives: this.engine.maxHearts,
         remainingPets: remaining,
         timeText: timerDisplay.text,
         timeColor: timerDisplay.textColor,
@@ -2077,8 +2077,8 @@ export class MaomaoCanvasApp {
     // Permanent subtle operation legend right below the board
     if (showOpLegend) {
       ctx.save()
-      ctx.fillStyle = 'rgba(78, 52, 46, 0.54)'
-      ctx.font = this.fBody(12, 700)
+      ctx.fillStyle = 'rgba(78, 52, 46, 0.78)'
+      ctx.font = this.fBody(13, 700)
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
       ctx.fillText('单击标 × 排除   ·   双击放萌宠', W / 2, trayY + maxBoard + 12)
